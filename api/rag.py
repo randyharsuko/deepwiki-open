@@ -247,6 +247,8 @@ IMPORTANT FORMATTING RULES:
         """Initialize the database manager with local storage"""
         self.db_manager = DatabaseManager()
         self.transformed_docs = []
+        self.repo_documents_meta: Dict[str, Dict[str, Any]] = {}
+        self.repo_targets: List[Dict[str, Any]] = []
 
     def _validate_and_filter_embeddings(self, documents: List) -> List:
         """
@@ -342,34 +344,93 @@ IMPORTANT FORMATTING RULES:
 
         return valid_documents
 
-    def prepare_retriever(self, repo_url_or_path: str, type: str = "github", access_token: str = None,
+    def prepare_retriever(self, repo_url_or_path: str = None, type: str = "github", access_token: str = None,
                       excluded_dirs: List[str] = None, excluded_files: List[str] = None,
-                      included_dirs: List[str] = None, included_files: List[str] = None):
+                      included_dirs: List[str] = None, included_files: List[str] = None,
+                      repo_targets: List[Dict[str, Any]] = None):
         """
         Prepare the retriever for a repository.
-        Will load database from local storage if available.
+        Will load database from local storage if available. Supports single or multiple repositories.
 
         Args:
-            repo_url_or_path: URL or local path to the repository
+            repo_url_or_path: URL or local path to the repository (required when repo_targets is not provided)
             access_token: Optional access token for private repositories
             excluded_dirs: Optional list of directories to exclude from processing
             excluded_files: Optional list of file patterns to exclude from processing
             included_dirs: Optional list of directories to include exclusively
             included_files: Optional list of file patterns to include exclusively
+            repo_targets: Optional list of repo configuration dictionaries for multi-repo retrieval
         """
+        if repo_targets:
+            return self._prepare_union_retriever(repo_targets)
+
+        if not repo_url_or_path:
+            raise ValueError("repo_url_or_path is required when repo_targets are not provided")
+
+        single_target = {
+            "repo_url": repo_url_or_path,
+            "type": type,
+            "token": access_token,
+            "excluded_dirs": excluded_dirs,
+            "excluded_files": excluded_files,
+            "included_dirs": included_dirs,
+            "included_files": included_files,
+        }
+        return self._prepare_union_retriever([single_target])
+
+    def _prepare_union_retriever(self, repo_targets: List[Dict[str, Any]]):
+        """Prepare a FAISS retriever that spans one or more repositories."""
+        if not repo_targets:
+            raise ValueError("At least one repository target must be provided")
+
         self.initialize_db_manager()
-        self.repo_url_or_path = repo_url_or_path
-        self.transformed_docs = self.db_manager.prepare_database(
-            repo_url_or_path,
-            type,
-            access_token,
-            embedder_type=self.embedder_type,
-            excluded_dirs=excluded_dirs,
-            excluded_files=excluded_files,
-            included_dirs=included_dirs,
-            included_files=included_files
-        )
-        logger.info(f"Loaded {len(self.transformed_docs)} documents for retrieval")
+        self.repo_targets = repo_targets
+        aggregated_documents = []
+        repo_meta_map: Dict[str, Dict[str, Any]] = {}
+
+        for repo_target in repo_targets:
+            repo_url = repo_target.get("repo_url")
+            repo_type = repo_target.get("type", "github")
+            access_token = repo_target.get("token")
+
+            db_manager = DatabaseManager()
+            repo_documents = db_manager.prepare_database(
+                repo_url,
+                repo_type,
+                access_token,
+                embedder_type=self.embedder_type,
+                excluded_dirs=repo_target.get("excluded_dirs"),
+                excluded_files=repo_target.get("excluded_files"),
+                included_dirs=repo_target.get("included_dirs"),
+                included_files=repo_target.get("included_files"),
+            )
+            logger.info(f"Loaded {len(repo_documents)} documents for repo target {repo_url}")
+
+            repo_meta = db_manager.repo_metadata or {}
+            repo_id = repo_meta.get("repo_id") or repo_target.get("display_name") or repo_url
+            display_name = repo_target.get("display_name") or repo_meta.get("display_name") or repo_id
+
+            normalized_meta = {
+                "repo_id": repo_id,
+                "display_name": display_name,
+                "repo_url": repo_url or repo_meta.get("repo_url"),
+                "repo_type": repo_type or repo_meta.get("repo_type"),
+            }
+            repo_meta_map[repo_id] = normalized_meta
+
+            for doc in repo_documents:
+                if not hasattr(doc, "meta_data") or doc.meta_data is None:
+                    doc.meta_data = {}
+                doc.meta_data["repo_id"] = repo_id
+                doc.meta_data["repo_display_name"] = display_name
+                doc.meta_data.setdefault("repo_url", normalized_meta["repo_url"])
+                doc.meta_data.setdefault("repo_type", normalized_meta["repo_type"])
+                aggregated_documents.append(doc)
+
+        self.repo_documents_meta = repo_meta_map
+        self.transformed_docs = aggregated_documents
+
+        logger.info(f"Aggregated {len(self.transformed_docs)} documents across {len(repo_meta_map)} repos")
 
         # Validate and filter embeddings to ensure consistent sizes
         self.transformed_docs = self._validate_and_filter_embeddings(self.transformed_docs)
@@ -380,7 +441,6 @@ IMPORTANT FORMATTING RULES:
         logger.info(f"Using {len(self.transformed_docs)} documents with valid embeddings for retrieval")
 
         try:
-            # Use the appropriate embedder for retrieval
             retrieve_embedder = self.query_embedder if self.is_ollama_embedder else self.embedder
             self.retriever = FAISSRetriever(
                 **configs["retriever"],
@@ -391,12 +451,10 @@ IMPORTANT FORMATTING RULES:
             logger.info("FAISS retriever created successfully")
         except Exception as e:
             logger.error(f"Error creating FAISS retriever: {str(e)}")
-            # Try to provide more specific error information
             if "All embeddings should be of the same size" in str(e):
                 logger.error("Embedding size validation failed. This suggests there are still inconsistent embedding sizes.")
-                # Log embedding sizes for debugging
                 sizes = []
-                for i, doc in enumerate(self.transformed_docs[:10]):  # Check first 10 docs
+                for i, doc in enumerate(self.transformed_docs[:10]):
                     if hasattr(doc, 'vector') and doc.vector is not None:
                         try:
                             if isinstance(doc.vector, list):

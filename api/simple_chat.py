@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import List, Optional
+from typing import Dict, List, Optional
 from urllib.parse import unquote
 
 import google.generativeai as genai
@@ -9,7 +9,7 @@ from adalflow.core.types import ModelType
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, validator
 
 from api.config import get_model_config, configs, OPENROUTER_API_KEY, OPENAI_API_KEY, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 from api.data_pipeline import count_tokens, get_file_content
@@ -53,11 +53,26 @@ class ChatMessage(BaseModel):
     role: str  # 'user' or 'assistant'
     content: str
 
+
+class RepoTarget(BaseModel):
+    repo_url: str = Field(..., alias="repoUrl", description="URL of the repository to query")
+    type: Optional[str] = Field("github", alias="type", description="Repository host type")
+    token: Optional[str] = Field(None, alias="token", description="Access token for the repository")
+    display_name: Optional[str] = Field(None, alias="displayName", description="Optional human readable name")
+    excluded_dirs: Optional[str] = Field(None, alias="excludedDirs", description="Newline-separated directories to exclude")
+    excluded_files: Optional[str] = Field(None, alias="excludedFiles", description="Newline-separated files to exclude")
+    included_dirs: Optional[str] = Field(None, alias="includedDirs", description="Newline-separated directories to include")
+    included_files: Optional[str] = Field(None, alias="includedFiles", description="Newline-separated files to include")
+
+    class Config:
+        allow_population_by_field_name = True
+
+
 class ChatCompletionRequest(BaseModel):
     """
     Model for requesting a chat completion.
     """
-    repo_url: str = Field(..., description="URL of the repository to query")
+    repo_url: Optional[str] = Field(None, description="URL of the repository to query (required unless repos[] provided)")
     messages: List[ChatMessage] = Field(..., description="List of chat messages")
     filePath: Optional[str] = Field(None, description="Optional path to a file in the repository to include in the prompt")
     token: Optional[str] = Field(None, description="Personal access token for private repositories")
@@ -72,6 +87,20 @@ class ChatCompletionRequest(BaseModel):
     excluded_files: Optional[str] = Field(None, description="Comma-separated list of file patterns to exclude from processing")
     included_dirs: Optional[str] = Field(None, description="Comma-separated list of directories to include exclusively")
     included_files: Optional[str] = Field(None, description="Comma-separated list of file patterns to include exclusively")
+
+    repos: Optional[List[RepoTarget]] = Field(
+        None,
+        description="Optional list of repositories to query. Overrides repo_url when provided."
+    )
+
+    @validator("repos", pre=True, each_item=True)
+    def _coerce_repos(cls, value):
+        """
+        Allow legacy clients to pass repo URLs as raw strings instead of objects.
+        """
+        if isinstance(value, str):
+            return {"repoUrl": value}
+        return value
 
 @app.post("/chat/completions/stream")
 async def chat_completions_stream(request: ChatCompletionRequest):
@@ -88,31 +117,64 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                     logger.warning(f"Request exceeds recommended token limit ({tokens} > 7500)")
                     input_too_large = True
 
+        def parse_filter_string(raw_value: Optional[str]) -> Optional[List[str]]:
+            """Split filter strings into clean lists."""
+            if not raw_value:
+                return None
+            candidates = raw_value.replace(",", "\n").split("\n")
+            cleaned = [unquote(item.strip()) for item in candidates if item.strip()]
+            return cleaned or None
+
         # Create a new RAG instance for this request
         try:
             request_rag = RAG(provider=request.provider, model=request.model)
 
             # Extract custom file filter parameters if provided
-            excluded_dirs = None
-            excluded_files = None
-            included_dirs = None
-            included_files = None
+            default_filters = {
+                "excluded_dirs": parse_filter_string(request.excluded_dirs),
+                "excluded_files": parse_filter_string(request.excluded_files),
+                "included_dirs": parse_filter_string(request.included_dirs),
+                "included_files": parse_filter_string(request.included_files),
+            }
 
-            if request.excluded_dirs:
-                excluded_dirs = [unquote(dir_path) for dir_path in request.excluded_dirs.split('\n') if dir_path.strip()]
-                logger.info(f"Using custom excluded directories: {excluded_dirs}")
-            if request.excluded_files:
-                excluded_files = [unquote(file_pattern) for file_pattern in request.excluded_files.split('\n') if file_pattern.strip()]
-                logger.info(f"Using custom excluded files: {excluded_files}")
-            if request.included_dirs:
-                included_dirs = [unquote(dir_path) for dir_path in request.included_dirs.split('\n') if dir_path.strip()]
-                logger.info(f"Using custom included directories: {included_dirs}")
-            if request.included_files:
-                included_files = [unquote(file_pattern) for file_pattern in request.included_files.split('\n') if file_pattern.strip()]
-                logger.info(f"Using custom included files: {included_files}")
+            repo_configs = []
+            if request.repos:
+                logger.info(f"Received {len(request.repos)} repo targets in request payload")
+                for repo in request.repos:
+                    repo_filters = {
+                        "excluded_dirs": parse_filter_string(repo.excluded_dirs) or default_filters["excluded_dirs"],
+                        "excluded_files": parse_filter_string(repo.excluded_files) or default_filters["excluded_files"],
+                        "included_dirs": parse_filter_string(repo.included_dirs) or default_filters["included_dirs"],
+                        "included_files": parse_filter_string(repo.included_files) or default_filters["included_files"],
+                    }
+                    repo_display_name = repo.display_name or repo.repo_url.rstrip("/").split("/")[-1]
+                    repo_configs.append({
+                        "repo_url": repo.repo_url,
+                        "type": repo.type or request.type,
+                        "token": repo.token or request.token,
+                        "display_name": repo_display_name,
+                        **repo_filters
+                    })
+            elif request.repo_url:
+                repo_display_name = request.repo_url.rstrip("/").split("/")[-1] if request.repo_url else "repository"
+                repo_configs.append({
+                    "repo_url": request.repo_url,
+                    "type": request.type,
+                    "token": request.token,
+                    "display_name": repo_display_name,
+                    **default_filters
+                })
+            else:
+                logger.error("No repository information provided in request")
+                raise HTTPException(status_code=400, detail="At least one repository must be provided")
 
-            request_rag.prepare_retriever(request.repo_url, request.type, request.token, excluded_dirs, excluded_files, included_dirs, included_files)
-            logger.info(f"Retriever prepared for {request.repo_url}")
+            repo_configs = [cfg for cfg in repo_configs if cfg.get("repo_url")]
+            if not repo_configs:
+                logger.error("Repository targets missing repo_url")
+                raise HTTPException(status_code=400, detail="Repository target missing repo_url")
+
+            request_rag.prepare_retriever(repo_targets=repo_configs)
+            logger.info(f"Retriever prepared for {len(repo_configs)} repository target(s)")
         except ValueError as e:
             if "No valid documents with embeddings found" in str(e):
                 logger.error(f"No valid embeddings found: {str(e)}")
@@ -207,23 +269,32 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                         documents = retrieved_documents[0].documents
                         logger.info(f"Retrieved {len(documents)} documents")
 
-                        # Group documents by file path
-                        docs_by_file = {}
+                        # Group documents by repository and file path
+                        repo_groups: Dict[str, Dict] = {}
                         for doc in documents:
-                            file_path = doc.meta_data.get('file_path', 'unknown')
-                            if file_path not in docs_by_file:
-                                docs_by_file[file_path] = []
-                            docs_by_file[file_path].append(doc)
+                            meta = getattr(doc, "meta_data", {}) or {}
+                            repo_id = meta.get("repo_id") or meta.get("repo_display_name") or "repository"
+                            repo_entry = repo_groups.setdefault(
+                                repo_id,
+                                {
+                                    "display_name": meta.get("repo_display_name", repo_id),
+                                    "repo_url": meta.get("repo_url", "unknown"),
+                                    "files": {}
+                                }
+                            )
+                            file_path = meta.get('file_path', 'unknown')
+                            repo_entry["files"].setdefault(file_path, []).append(doc)
 
-                        # Format context text with file path grouping
+                        # Format context text with repository headers
                         context_parts = []
-                        for file_path, docs in docs_by_file.items():
-                            # Add file header with metadata
-                            header = f"## File Path: {file_path}\n\n"
-                            # Add document content
-                            content = "\n\n".join([doc.text for doc in docs])
-
-                            context_parts.append(f"{header}{content}")
+                        for repo_entry in repo_groups.values():
+                            repo_header = f"### Repository: {repo_entry['display_name']} ({repo_entry['repo_url']})\n\n"
+                            file_sections = []
+                            for file_path, docs in repo_entry["files"].items():
+                                header = f"#### File Path: {file_path}\n\n"
+                                content = "\n\n".join(doc.text for doc in docs)
+                                file_sections.append(f"{header}{content}")
+                            context_parts.append(repo_header + "\n\n".join(file_sections))
 
                         # Join all parts with clear separation
                         context_text = "\n\n" + "-" * 10 + "\n\n".join(context_parts)
@@ -237,12 +308,22 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                 logger.error(f"Error retrieving documents: {str(e)}")
                 context_text = ""
 
-        # Get repository information
-        repo_url = request.repo_url
-        repo_name = repo_url.split("/")[-1] if "/" in repo_url else repo_url
+        # Get repository information for prompts
+        repo_descriptions = []
+        for cfg in repo_configs:
+            repo_label = cfg.get("display_name") or (cfg.get("repo_url", "").rstrip("/").split("/")[-1] if cfg.get("repo_url") else "repository")
+            repo_descriptions.append(f"{repo_label} ({cfg.get('repo_url', 'unknown')})")
 
-        # Determine repository type
-        repo_type = request.type
+        multiple_repos = len(repo_configs) > 1
+        if multiple_repos:
+            repo_type = f"set of {len(repo_configs)} repositories"
+            repo_url = " | ".join(repo_descriptions)
+            repo_name = "Multiple Repositories"
+        else:
+            single_repo = repo_configs[0]
+            repo_type = single_repo.get("type") or request.type
+            repo_url = single_repo.get("repo_url") or request.repo_url
+            repo_name = single_repo.get("display_name") or (repo_url.split("/")[-1] if repo_url and "/" in repo_url else repo_url)
 
         # Get language information
         language_code = request.language or configs["lang_config"]["default"]
@@ -292,7 +373,13 @@ async def chat_completions_stream(request: ChatCompletionRequest):
         file_content = ""
         if request.filePath:
             try:
-                file_content = get_file_content(request.repo_url, request.filePath, request.type, request.token)
+                primary_repo = repo_configs[0]
+                file_content = get_file_content(
+                    primary_repo.get("repo_url"),
+                    request.filePath,
+                    primary_repo.get("type"),
+                    primary_repo.get("token"),
+                )
                 logger.info(f"Successfully retrieved content for file: {request.filePath}")
             except Exception as e:
                 logger.error(f"Error retrieving file content: {str(e)}")
@@ -309,6 +396,12 @@ async def chat_completions_stream(request: ChatCompletionRequest):
 
         if conversation_history:
             prompt += f"<conversation_history>\n{conversation_history}</conversation_history>\n\n"
+
+        if multiple_repos:
+            prompt += "<repositories>\n"
+            for cfg in repo_configs:
+                prompt += f"- {cfg.get('display_name', 'repository')} [{cfg.get('type', 'github')}]: {cfg.get('repo_url', 'unknown')}\n"
+            prompt += "</repositories>\n\n"
 
         # Check if filePath is provided and fetch file content if it exists
         if file_content:
@@ -468,7 +561,7 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                     response = await model.acall(api_kwargs=api_kwargs, model_type=ModelType.LLM)
                     # Handle streaming response from Ollama
                     async for chunk in response:
-                        text = getattr(chunk, 'response', None) or getattr(chunk, 'text', None) or str(chunk)
+                        text = getattr(chunk, 'response', None) or getattr(chunk, 'text', None) or getattr(getattr(chunk, 'message', None), 'content', None) or str(chunk)
                         if text and not text.startswith('model=') and not text.startswith('created_at='):
                             text = text.replace('<think>', '').replace('</think>', '')
                             yield text

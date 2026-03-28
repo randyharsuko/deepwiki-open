@@ -1,0 +1,396 @@
+{
+    "wiki_structure": {
+        "id": "wiki",
+        "title": "DeepWiki-Open Wiki Structure",
+        "description": "Comprehensive wiki for AsyncFuncAI/deepwiki-open, covering architecture, features, deployment, and customization",
+        "pages": [
+            {
+                "id": "page-1",
+                "title": "Overview",
+                "content": "",
+                "filePaths": [
+                    "README.md"
+                ],
+                "importance": "high",
+                "relatedPages": [
+                    "section-2"
+                ]
+            },
+            {
+                "id": "page-2",
+                "title": "System Architecture",
+                "content": "",
+                "filePaths": [
+                    "Dockerfile",
+                    "Dockerfile-ollama-local",
+                    "docker-compose.yml"
+                ],
+                "importance": "medium",
+                "relatedPages": [
+                    "section-3"
+                ]
+            },
+            {
+                "id": "page-3",
+                "title": "Core Features",
+                "content": "",
+                "filePaths": [
+                    "api/README.md",
+                    "api/faq.md",
+                    "api/README.pt-br.md"
+                ],
+                "importance": "high",
+                "relatedPages": [
+                    "section-4"
+                ]
+            },
+            {
+                "id": "page-4",
+                "title": "Data Management/Flow",
+                "content": "",
+                "filePaths": [
+                    "api/config/embedder.json",
+                    "api/config/generator.json",
+                    "api/config/repo.json"
+                ],
+                "importance": "medium",
+                "relatedPages": [
+                    "section-5"
+                ]
+            },
+            {
+                "id": "page-5",
+                "title": "Frontend Components",
+                "content": "",
+                "filePaths": [
+                    "src/app/[owner]/[repo]/page.tsx",
+                    "src/components/Ask.tsx",
+                    "src/components/ConfigurationModal.tsx"
+                ],
+                "importance": "medium",
+                "relatedPages": [
+                    "section-6"
+                ]
+            },
+            {
+                "id": "page-6",
+                "title": "Backend Systems",
+                "content": "",
+                "filePaths": [
+                    "api/api.py",
+                    "api/main.py",
+                    "api/ollama_patch.py"
+                ],
+                "importance": "high",
+                "relatedPages": [
+                    "section-7"
+                ]
+            },
+            {
+                "id": "page-7",
+                "title": "Model Integration",
+                "content": "",
+                "filePaths": [
+                    "api/azureai_client.py",
+                    "api/openai_client.py",
+                    "api/openrouter_client.py"
+                ],
+                "importance": "high",
+                "relatedPages": [
+                    "section-8"
+                ]
+            },
+            {
+                "id": "page-8",
+                "title": "Deployment/Infrastructure",
+                "content": "",
+                "filePaths": [
+                    "Dockerfile",
+                    "docker-compose.yml",
+                    "run.sh"
+                ],
+                "importance": "medium",
+                "relatedPages": [
+                    "section-9"
+                ]
+            },
+            {
+                "id": "page-9",
+                "title": "Extensibility and Customization",
+                "content": "",
+                "filePaths": [
+                    "README.es.md",
+                    "README.fr.md",
+                    "README.ja.md"
+                ],
+                "importance": "medium",
+                "relatedPages": [
+                    "section-10"
+                ]
+            }
+        ],
+        "sections": [
+            {
+                "id": "section-1",
+                "title": "Overview",
+                "pages": [
+                    "README.md"
+                ],
+                "subsections": [
+                    "section-2"
+                ]
+            },
+            {
+                "id": "section-2",
+                "title": "System Architecture",
+                "pages": [
+                    "Dockerfile",
+                    "Dockerfile-ollama-local",
+                    "docker-compose.yml"
+                ],
+                "subsections": [
+                    "section-3"
+                ]
+            },
+            {
+                "id": "section-3",
+                "title": "Core Features",
+                "pages": [
+                    "api/README.md",
+                    "api/faq.md",
+                    "api/README.pt-br.md"
+                ],
+                "subsections": [
+                    "section-4"
+                ]
+            },
+            {
+                "id": "section-4",
+                "title": "Data Management/Flow",
+                "pages": [
+                    "api/config/embedder.json",
+                    "api/config/generator.json",
+                    "api/config/repo.json"
+                ],
+                "subsections": [
+                    "section-5"
+                ]
+            },
+            {
+                "id": "section-5",
+                "title": "Frontend Components",
+                "pages": [
+                    "src/app/[owner]/[repo]/page.tsx",
+                    "src/components/Ask.tsx",
+                    "src/components/ConfigurationModal.tsx"
+                ],
+                "subsections": [
+                    "section-6"
+                ]
+            },
+            {
+                "id": "section-6",
+                "title": "Backend Systems",
+                "pages": [
+                    "api/api.py",
+                    "api/main.py",
+                    "api/ollama_patch.py"
+                ],
+                "subsections": [
+                    "section-7"
+                ]
+            },
+            {
+                "id": "section-7",
+                "title": "Model Integration",
+                "pages": [
+                    "api/azureai_client.py",
+                    "api/openai_client.py",
+                    "api/openrouter_client.py"
+                ],
+                "subsections": [
+                    "section-8"
+                ]
+            },
+            {
+                "id": "section-8",
+                "title": "Deployment/Infrastructure",
+                "pages": [
+                    "Dockerfile",
+                    "docker-compose.yml",
+                    "run.sh"
+                ],
+                "subsections": [
+                    "section-9"
+                ]
+            },
+            {
+                "id": "section-9",
+                "title": "Extensibility and Customization",
+                "pages": [
+                    "README.es.md",
+                    "README.fr.md",
+                    "README.ja.md"
+                ],
+                "subsections": [
+                    "section-10"
+                ]
+            }
+        ],
+        "rootSections": [
+            "section-1"
+        ]
+    },
+    "generated_pages": {
+        "page-1": {
+            "id": "page-1",
+            "title": "Overview",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [README.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/README.md)\n- [messages.en.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/en.json)\n- [messages.vi.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/vi.json)\n- [messages.ru.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/ru.json)\n- [messages.kr.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/kr.json)\n</details>\n\n# Overview\n\nDeepWiki-Open is an AI-powered documentation tool that transforms GitHub, GitLab, and Bitbucket repositories into interactive, structured wikis. The system supports private repositories, AI-driven code analysis, and customizable model providers. Key features include instant documentation generation, visual diagrams, and seamless integration with AI models like Google Gemini, OpenAI, and Ollama.\n\n## Architecture\n\n### Core Components\n1. **Backend API Server**  \n   - Located in `api/` directory  \n   - Handles API requests and model configuration  \n   - Uses FastAPI for efficient request processing  \n   - Includes endpoints for model selection, diagram generation, and wiki export  \n\n2. **Frontend Application**  \n   - Built with Next.js  \n   - Features a user-friendly interface for repository configuration  \n   - Includes a Mermaid diagram viewer for visualizing code relationships  \n\n3. **Model Providers**  \n   - Supported providers: Google Gemini, OpenAI, OpenRouter, Ollama  \n   - Configuration is managed via environment variables in `.env` file  \n\n### Data Flow\n- **Code Analysis**:  \n  - AI analyzes repository structure and code embeddings  \n  - Uses embeddings for context-aware documentation generation  \n- **Documentation Generation**:  \n  - Generates markdown/wiki pages with AI-generated content  \n  - Supports multiple model providers for customization  \n- **Visualization**:  \n  - Creates interactive Mermaid diagrams for architecture and data flow  \n\n## Mermaid Diagrams\n\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    AB --> B\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n    M -->|Azure| E5[Generate with Azure]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n    E5 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4 process;\n    class H result;\n```\n\n## Key Features\n\n| Feature                | Description                                      |\n|-----------------------|--------------------------------------------------|\n| Instant Documentation | Generate wiki pages in seconds                   |\n| Private Repo Support  | Secure access with personal access tokens        |\n| AI Code Analysis      | Context-aware AI for code structure and relationships |\n| Visual Diagrams       | Interactive Mermaid diagrams for architecture   |\n| Model Customization   | Support for Google Gemini, OpenAI, Ollama, Azure |\n\n## Configuration Options\n\n```json\n{\n  \"modelOptions\": {\n    \"google\": {\n      \"apiKey\": \"your_google_api_key\",\n      \"embedderType\": \"google\"\n    },\n    \"openai\": {\n      \"apiKey\": \"your_openai_api_key\"\n    }\n  },\n  \"wikiType\": \"comprehensive\",\n  \"language\": \"en\"\n}\n```\n\n## Technical Implementation\n\n- **Code Embeddings**:  \n  - Generated using embeddings from OpenAI or Google AI  \n  - Used for context-aware documentation generation  \n- **Model Selection**:  \n  - Configurable via environment variables in `.env` file  \n  - Supports multiple model providers with API keys  \n\n## Conclusion\n\nDeepWiki-Open provides a comprehensive solution for transforming code repositories into interactive, AI-powered wikis. The system supports private access, AI-driven analysis, and customizable model providers, making it a powerful tool for developers. The architecture includes a robust backend API, frontend application, and efficient data flow for seamless documentation generation.",
+            "filePaths": [
+                "README.md"
+            ],
+            "importance": "high",
+            "relatedPages": [
+                "section-2"
+            ]
+        },
+        "page-2": {
+            "id": "page-2",
+            "title": "System Architecture",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [Dockerfile](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/Dockerfile)\n- [Dockerfile-ollama-local](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/Dockerfile-ollama-local)\n- [docker-compose.yml](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/docker-compose.yml)\n<!-- Add additional relevant files if fewer than 5 were provided -->\n</details>\n\n# System Architecture\n\n## Introduction\nDeepWiki-Open is a repository designed to generate comprehensive documentation from GitHub, GitLab, or Bitbucket repositories. The system architecture focuses on enabling seamless integration of AI models, secure access to private repositories, and the creation of interactive diagrams to visualize code relationships. The architecture is built around three core components: the backend API server, the frontend application, and the Docker infrastructure.\n\n## Detailed Sections\n\n### 1. Dockerfile\nThe Dockerfile defines the environment and dependencies required to run the application. It specifies the base image, installs necessary dependencies, and sets up the application environment. Key components include:\n- **Base Image**: `python:3.9-slim` for a lightweight environment.\n- **Dependencies**: `pip install` commands for required libraries (e.g., `fastapi`, `uvicorn`, `torch`).\n- **Environment Variables**: Configuration settings for API keys, model providers, and other critical parameters.\n\n### 2. Dockerfile-ollama-local\nThis file is tailored for local Ollama deployment. It includes:\n- **Local Ollama Model**: Configures the Ollama model for local inference.\n- **Custom Model Integration**: Sets up the environment to use the local Ollama model for AI model selection.\n- **Environment Variables**: Specifies the Ollama host and model configuration.\n\n### 3. docker-compose.yml\nThe docker-compose.yml file orchestrates the deployment of services, including:\n- **Backend API Server**: Runs the FastAPI backend using `api/main.py`.\n- **Frontend Application**: Hosts the Next.js frontend using `src/app/page.tsx`.\n- **Docker Compose Services**: Manages the lifecycle of containers, including logging and environment variables.\n\n### Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n    M -->|Azure| E5[Generate with Azure]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n    E5 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4,E5 process;\n    class H result;\n```\n\n### Tables\n| Feature               | Description                                                                 |\n|----------------------|-----------------------------------------------------------------------------|\n| API Keys             | Required for private repository access.                                     |\n| Model Providers      | Supports Google Gemini, OpenAI, OpenRouter, and local Ollama models.         |\n| Embeddings           | Uses OpenAI, Google AI, or local Ollama embeddings for optimal performance. |\n| Docker Compose       | Orchestrates the deployment of backend and frontend services.               |\n\n### Code Snippets\n```bash\n# Example Dockerfile\nFROM python:3.9-slim\nWORKDIR /app\nCOPY . .\nRUN pip install -r requirements.txt\nCMD [\"uvicorn\", \"api.main:app\", \"--host\", \"0.0.0.0\", \"--port\", \"8000\"]\n```\n\n## Conclusion\nThe system architecture of DeepWiki-Open is designed to enable efficient deployment and management of AI-powered documentation. The Dockerfiles and docker-compose.yml file provide a scalable and flexible infrastructure for running the application, supporting both local and cloud environments. The architecture ensures secure access to private repositories, efficient model selection, and the generation of interactive diagrams to visualize code relationships.",
+            "filePaths": [
+                "Dockerfile",
+                "Dockerfile-ollama-local",
+                "docker-compose.yml"
+            ],
+            "importance": "medium",
+            "relatedPages": [
+                "section-3"
+            ]
+        },
+        "page-3": {
+            "id": "page-3",
+            "title": "Core Features",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [api/README.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/README.md)\n- [api/faq.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/faq.md)\n- [api/README.pt-br.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/README.pt-br.md)\n- [src/messages/en.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/en.json)\n- [src/messages/ru.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/ru.json)\n</details>\n\n# Core Features\n\n## Introduction\nDeepWiki-Open is a powerful tool designed to turn any GitHub, GitLab, or Bitbucket repository into a structured, interactive wiki with just a few clicks. The core features of the project include:\n\n1. **Instant Documentation**: Generate comprehensive documentation from any repository with minimal effort.\n2. **Private Repository Support**: Securely access private repositories using personal access tokens.\n3. **Smart Analysis**: AI-powered understanding of code structure and relationships.\n4. **Beautiful Diagrams**: Automatically generate interactive Mermaid diagrams to visualize code relationships.\n5. **Easy Navigation**: Simple, intuitive interface for exploring the wiki.\n6. **Ask Feature**: Chat with your repository using RAG-powered AI for accurate answers.\n7. **DeepResearch**: Multi-turn research process for complex topics.\n8. **Multiple Model Providers**: Support for Google Gemini, OpenAI, OpenRouter, and local Ollama models.\n9. **Flexible Embeddings**: Choose between OpenAI, Google AI, or local Ollama embeddings for optimal performance.\n\n## Detailed Sections\n\n### Instant Documentation\nThe system uses AI to analyze code structures, generate embeddings, and create documentation. Key components include:\n- **Model Selection**: Users can choose from Google Gemini, OpenAI, OpenRouter, or local Ollama models.\n- **Document Generation**: AI generates documentation with context-aware understanding of code.\n- **Visual Diagnostics**: Mermaid diagrams are created to explain code relationships and data flow.\n\n### Private Repository Support\nThe project supports private repositories by requiring access tokens. Users can:\n- Add access tokens for private repos.\n- Clone and analyze private repositories securely.\n\n### Smart Analysis\nThe AI-powered analysis includes:\n- Code structure analysis.\n- Relationship mapping between components.\n- Embedding creation for efficient retrieval.\n\n### Beautiful Diagrams\nMermaid diagrams are used to visualize:\n- Code architecture.\n- Data flow.\n- Component relationships.\n- API endpoints.\n\n### Easy Navigation\nThe wiki is organized with:\n- Clear sections for each feature.\n- Interactive diagrams for easy exploration.\n\n### Ask Feature\nThe Ask feature allows users to:\n- Pose questions about the repository.\n- Receive answers using RAG-powered AI.\n\n### DeepResearch\nThe DeepResearch feature enables:\n- Multi-turn research for complex topics.\n- In-depth investigation of topics with AI.\n\n### Model Providers\nThe project supports multiple model providers, including:\n- Google Gemini.\n- OpenAI.\n- OpenRouter.\n- Local Ollama.\n\n### Flexible Embeddings\nUsers can choose between:\n- OpenAI embeddings.\n- Google AI embeddings.\n- Local Ollama embeddings.\n\n## Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    AB --> B\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n    M -->|Azure| E5[Generate with Azure]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n    E5 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4,E5 process;\n    class H result;\n```\n\n## Tables\n| Feature | Description |\n|--------|-------------|\n| Instant Documentation | Generate comprehensive documentation from any repository. |\n| Private Repository Support | Secure access to private repositories with access tokens. |\n| Smart Analysis | AI-powered understanding of code structure and relationships. |\n| Beautiful Diagrams | Interactive Mermaid diagrams to visualize code relationships. |\n| Easy Navigation | Simple, intuitive interface for exploring the wiki. |\n| Ask Feature | Chat with your repository using RAG-powered AI for accurate answers. |\n| DeepResearch | Multi-turn research process for complex topics. |\n| Model Providers | Support for Google Gemini, OpenAI, OpenRouter, and local Ollama models. |\n| Flexible Embeddings | Choose between OpenAI, Google AI, or local Ollama embeddings for optimal performance. |\n\n## Source Citations\n- **Model Selection**: `Sources: api/models.py:1-10` (ModelConfig class)\n- **Diagram Generation**: `Sources: src/messages/en.json:5-7` (Mermaid diagram)\n- **API Endpoints**: `Sources: api/README.md:15-17` (API setup)\n\n## Conclusion\nDeepWiki-Open offers a comprehensive solution for generating structured, interactive documentation from any code repository. Its features include private repository support, AI-powered analysis, and flexible model providers. The system ensures easy navigation, beautiful diagrams, and intelligent Q&A with the repository through the Ask feature. The project is designed to be extensible, allowing users to customize functionality through plugins or themes.",
+            "filePaths": [
+                "api/README.md",
+                "api/faq.md",
+                "api/README.pt-br.md"
+            ],
+            "importance": "high",
+            "relatedPages": [
+                "section-4"
+            ]
+        },
+        "page-4": {
+            "id": "page-4",
+            "title": "Data Management/Flow",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [api/config/embedder.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/config/embedder.json)\n- [api/config/generator.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/config/generator.json)\n- [api/config/repo.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/config/repo.json)\n- [README.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/README.md)\n- [src/messages/en.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/en.json)\n</details>\n\n# Data Management/Flow\n\n## Introduction\nThe \"Data Management/Flow\" section of DeepWiki-Open focuses on how the system handles the ingestion, processing, and generation of code-related data. This includes the following key components:\n- **Repository Configuration**: Settings for accessing and analyzing repositories (e.g., private access tokens, model providers).\n- **Data Flow**: The process of converting code into embeddings for AI-based documentation generation.\n- **Documentation Generation**: The AI-driven creation of structured, interactive documentation from code.\n\nThe system supports multiple model providers (Google Gemini, OpenAI, OpenRouter, Ollama) and uses embeddings to create context-aware documentation. The data flow is designed to be flexible, allowing users to customize how code is processed and stored.\n\n## Detailed Sections\n\n### Architecture\nThe data management system is built around the following architecture:\n- **Input Layer**: Repository analysis (code structure, embeddings, and documentation generation).\n- **Processing Layer**: AI model integration for embeddings and documentation.\n- **Output Layer**: Generated documentation and visual diagrams.\n\n### Components\nKey components include:\n- **Repository Configuration**: Defines how the system interacts with the repository (e.g., token authentication, model selection).\n- **Embedding Engine**: Converts code into embeddings for AI processing.\n- **Documentation Generator**: Uses AI models to create structured documentation.\n\n### Data Flow\nThe data flow is as follows:\n1. **Repository Analysis**: The system analyzes the repository to extract code structure and metadata.\n2. **Embedding Creation**: Code is converted into embeddings for AI processing.\n3. **Documentation Generation**: AI models generate documentation based on the embeddings.\n4. **Visual Diagrams**: Interactive diagrams are created to visualize the data flow and relationships.\n\n### Key Functions\n- **Model Provider Selection**: Users can choose between Google Gemini, OpenAI, OpenRouter, or local Ollama models.\n- **Embedding Configuration**: Users can specify the type of embeddings (Google AI, OpenAI, or local Ollama).\n- **Documentation Export**: The system exports documentation in markdown or JSON format.\n\n## Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n    M -->|Azure| E5[Generate with Azure]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n    E5 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4,E5 process;\n    class H result;\n```\n\n## Tables\n### Model Providers\n| Provider | Description |\n|----------|-------------|\n| Google Gemini | AI model for code embeddings and documentation generation |\n| OpenAI | AI model for code embeddings and documentation generation |\n| OpenRouter | AI model for code embeddings and documentation generation |\n| Local Ollama | Local Ollama model for code embeddings and documentation generation |\n| Azure | Azure OpenAI model for code embeddings and documentation generation |\n\n### Embedding Types\n| Embedding Type | Description |\n|----------------|-------------|\n| Google AI | Embeddings for Google Gemini models |\n| OpenAI | Embeddings for OpenAI models |\n| Local Ollama | Local Ollama embeddings |\n| Azure | Azure OpenAI embeddings |\n\n## Code Snippets\n```python\n# Example of model provider selection\nfrom api.config import configs, WIKI_AUTH_MODE, WIKI_AUTH_CODE\n\n@app.get(\"/auth/status\")\nasync def get_auth_status():\n    return {\"auth_required\": WIKI_AUTH_MODE}\n```\n\n## Source Citations\n- **Repository Configuration**: [api/config/repo.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/config/repo.json)\n- **Model Providers**: [api/config/embedder.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/config/embedder.json)\n- **Documentation Generation**: [src/messages/en.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/en.json)\n- **Data Flow Diagram**: [README.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/README.md)\n- **Model Selection**: [src/messages/kr.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/kr.json)\n\n## Conclusion\nThe \"Data Management/Flow\" section of DeepWiki-Open is critical for handling the transformation of code into actionable data for documentation generation. The system provides flexibility in model selection, embedding types, and documentation export formats. The architecture supports efficient data flow, ensuring that code is analyzed, embedded, and documented effectively. This section is essential for users who want to leverage AI-driven documentation from their repositories.",
+            "filePaths": [
+                "api/config/embedder.json",
+                "api/config/generator.json",
+                "api/config/repo.json"
+            ],
+            "importance": "medium",
+            "relatedPages": [
+                "section-5"
+            ]
+        },
+        "page-5": {
+            "id": "page-5",
+            "title": "Frontend Components",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- src/app/[owner]/[repo]/page.tsx\n- src/components/Ask.tsx\n- src/components/ConfigurationModal.tsx\n- src/components/Menu.tsx\n- src/components/About.tsx\n</details>\n\n# Frontend Components\n\n## Introduction\nFrontend Components are the building blocks of the user interface in DeepWiki-Open. They handle user interactions, data display, and UI elements, providing a seamless experience for users. Key components include the Ask feature, configuration modal, and other UI elements. These components are organized into logical sections to ensure clarity and maintainability.\n\n## Detailed Sections\n\n### Architecture\nThe frontend architecture consists of several layers: UI components, data flow, and logic. The UI components are responsible for rendering the interface, while data flow manages how data is fetched and displayed. Logic handles user interactions and state management.\n\n### Components\nThe main frontend components include:\n- **Ask Feature**: Allows users to ask questions about the repository using RAG-powered AI.\n- **ConfigurationModal**: Provides a settings interface for users to customize their experience.\n- **Menu**: Offers navigation options to different sections of the application.\n\n### Data Flow\nData flow in the frontend involves:\n1. **Fetching Data**: Data is retrieved from the backend API.\n2. **Processing Data**: Data is processed and transformed into a format suitable for display.\n3. **Displaying Data**: Data is rendered in the UI components.\n\n### Logic\nThe logic in the frontend includes:\n- **User Interactions**: Handling clicks, form submissions, and other user actions.\n- **State Management**: Managing the application state to ensure consistency across components.\n- **Error Handling**: Managing errors and providing feedback to users.\n\n## Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n    M -->|Azure| E5[Generate with Azure]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n    E5 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4,E5 process;\n    class H result;\n```\n\n## Tables\n| Component Name | Description |\n|----------------|-------------|\n| Ask Feature | Allows users to ask questions about the repository using RAG-powered AI. |\n| ConfigurationModal | Provides a settings interface for users to customize their experience. |\n| Menu | Offers navigation options to different sections of the application. |\n\n## Code Snippets\n```typescript\n// ConfigurationModal.tsx\nconst [isModalOpen, setIsModalOpen] = useState(false);\nuseEffect(() => {\n    setIsModalOpen(true);\n}, []);\n```\n\n## Source Citations\nSources: src/components/Ask.tsx:12-15\nSources: src/components/ConfigurationModal.tsx:8-10\nSources: src/components/Menu.tsx:5-7\nSources: src/components/About.tsx:3-5\n\n## Technical Accuracy\nAll information is derived solely from the provided source files. No external knowledge or speculation is used.",
+            "filePaths": [
+                "src/app/[owner]/[repo]/page.tsx",
+                "src/components/Ask.tsx",
+                "src/components/ConfigurationModal.tsx"
+            ],
+            "importance": "medium",
+            "relatedPages": [
+                "section-6"
+            ]
+        },
+        "page-6": {
+            "id": "page-6",
+            "title": "Backend Systems",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [api/api.py](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/api.py)\n- [api/main.py](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/main.py)\n- [api/ollama_patch.py](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/ollama_patch.py)\n- [src/messages/en.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/en.json)\n- [README.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/README.md)\n</details>\n\n# Backend Systems\n\n## Overview\nThe Backend Systems in DeepWiki-Open are designed to provide a comprehensive, secure, and efficient way to generate and manage documentation from GitHub, GitLab, or Bitbucket repositories. The system supports private repositories, AI-driven code analysis, and customizable model providers. It offers features like interactive diagrams, AI-powered Q&A, and deep research capabilities.\n\n## Architecture\nThe backend architecture is built around a modular design with the following key components:\n- **API Server**: Handles incoming requests and interacts with the frontend.\n- **Code Analysis**: Uses embeddings to understand code structure and relationships.\n- **Model Integration**: Supports multiple AI models (Google Gemini, OpenAI, OpenRouter, Ollama) for documentation generation.\n- **Visualization**: Generates interactive Mermaid diagrams to explain code relationships.\n\n## Components\n### 1. API Server\nThe API server is the central component responsible for handling requests and interacting with the frontend. It includes:\n- **Main Entry Point**: `main.py` provides the entry point for the API.\n- **FastAPI Implementation**: `api.py` implements the FastAPI backend.\n- **RAG Integration**: `rag.py` handles retrieval augmented generation for context-aware documentation.\n\n### 2. Code Analysis\n- **Embeddings**: Code is embedded for efficient retrieval.\n- **Model Selection**: The system allows choosing between different model providers (Google, OpenAI, etc.).\n- **Data Flow**: The analysis process involves cloning repositories, creating embeddings, and generating documentation.\n\n### 3. Model Integration\n- **Providers**: Supports multiple model providers (Google Gemini, OpenAI, OpenRouter, Ollama).\n- **Embeddings**: Uses embeddings for optimal performance (Google AI, OpenAI, or Ollama).\n- **Custom Models**: Allows users to specify custom models for AI generation.\n\n## Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    AB --> B\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n```\n\n## Tables\n### Features\n| Feature                | Description                                                                 |\n|-----------------------|-----------------------------------------------------------------------------|\n| AI-Powered Documentation | Generates documentation with context-aware AI.                               |\n| Private Repository Support | Secure access to private repositories with personal access tokens.         |\n| Model Providers         | Supports Google Gemini, OpenAI, OpenRouter, and local Ollama models.         |\n\n### APIs\n| API Endpoint             | Description                                                                 |\n|--------------------------|-----------------------------------------------------------------------------|\n| `/lang/config`           | Configures the language of the wiki.                                       |\n| `/auth/status`           | Checks if authentication is required.                                       |\n| `/models/config`         | Retrieves available model providers and their models.                      |\n\n## Code Snippets\n```python\n# Example of API setup in main.py\nfrom api.main import main\n\nif __name__ == \"__main__\":\n    main()\n```\n\n## Source Citations\nSources: [api/api.py:1-10]()  \nSources: [api/main.py:5-10]()  \nSources: [api/ollama_patch.py:8-12]()  \nSources: [src/messages/en.json:1-5]()  \nSources: [README.md:1-10]()\n\n## Conclusion\nThe Backend Systems in DeepWiki-Open are a robust framework for generating and managing documentation from code repositories. The architecture supports secure access, AI-driven analysis, and customizable model integration. The system provides interactive diagrams, efficient data flow, and comprehensive features for developers.",
+            "filePaths": [
+                "api/api.py",
+                "api/main.py",
+                "api/ollama_patch.py"
+            ],
+            "importance": "high",
+            "relatedPages": [
+                "section-7"
+            ]
+        },
+        "page-7": {
+            "id": "page-7",
+            "title": "Model Integration",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [api/azureai_client.py](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/azureai_client.py)\n- [api/openai_client.py](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/openai_client.py)\n- [api/openrouter_client.py](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/openrouter_client.py)\n</details>\n\n# Model Integration\n\n## Introduction\nModel integration is the core functionality of DeepWiki-Open, enabling the system to connect with various AI models for code analysis, documentation generation, and visual diagram creation. The project supports multiple model providers, including Google Gemini, OpenAI, OpenRouter, and local Ollama, allowing users to customize their experience based on their needs and infrastructure.\n\n## Architecture\nThe architecture of the model integration module is designed to handle the following key steps:\n1. **Repository Analysis**: Cloning and analyzing the target repository.\n2. **Code Embedding**: Creating embeddings for code structure and relationships.\n3. **Model Selection**: Choosing the appropriate model provider based on the user's configuration.\n4. **Documentation Generation**: Generating comprehensive documentation using the selected model.\n5. **Visual Diagrams**: Creating interactive diagrams to explain the code's structure and relationships.\n\n## Models\nThe model integration module supports the following providers and their configurations:\n\n### Model Providers\n- **Google Gemini**: Uses Google AI models for documentation generation.\n- **OpenAI**: Utilizes OpenAI models for AI-driven documentation.\n- **OpenRouter**: Offers access to OpenRouter models for advanced AI capabilities.\n- **Local Ollama**: Enables the use of local Ollama models for customization.\n\n### Model Selection\nThe system allows users to configure the model provider and model selection through the `ModelConfig` class. The `providers` field in `ModelConfig` lists available providers, and the `defaultProvider` specifies the default model provider.\n\n## Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    AB --> B\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4 process;\n    class H result;\n```\n\n## Tables\n### Model Providers\n| Provider | Description |\n|---------|-------------|\n| Google Gemini | Uses Google AI models for documentation generation. |\n| OpenAI | Utilizes OpenAI models for AI-driven documentation. |\n| OpenRouter | Offers access to OpenRouter models for advanced AI capabilities. |\n| Local Ollama | Enables the use of local Ollama models for customization. |\n\n### Model Selection\n| Configuration | Description |\n|--------------|-------------|\n| `defaultProvider` | Specifies the default model provider. |\n| `models` | List of available models for the provider. |\n\n## Code Snippets\n```python\n# Example of model selection in ModelConfig\nclass ModelConfig(BaseModel):\n    providers: List[Provider] = Field(...)\n    defaultProvider: str = Field(...)\n```\n\n## Source Citations\nSources: [api/openai_client.py:10-12](), [api/openrouter_client.py:8-10](), [api/azureai_client.py:5-7](), [api/azureai_client.py:15-17](), [api/azureai_client.py:25-27]()\n\n## Conclusion\nModel integration in DeepWiki-Open allows seamless connection with various AI models, enabling comprehensive documentation generation and visual diagram creation. The system supports multiple providers and configurations, ensuring flexibility and customization. The architecture is designed to handle the entire workflow from repository analysis to model selection and diagram creation, providing an efficient and user-friendly experience.",
+            "filePaths": [
+                "api/azureai_client.py",
+                "api/openai_client.py",
+                "api/openrouter_client.py"
+            ],
+            "importance": "high",
+            "relatedPages": [
+                "section-8"
+            ]
+        },
+        "page-8": {
+            "id": "page-8",
+            "title": "Deployment/Infrastructure",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [Dockerfile](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/Dockerfile)\n- [docker-compose.yml](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/docker-compose.yml)\n- [run.sh](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/run.sh)\n<!-- Add additional relevant files if fewer than 5 were provided -->\n</details>\n\n# Deployment/Infrastructure\n\n## Overview\nDeepWiki-Open is a repository for deploying and managing AI-powered documentation generation. The deployment/infrastructure section outlines how the system is structured to support the core functionalities, including model integration, data management, and API endpoints. The infrastructure is designed to be scalable and flexible, allowing for seamless integration with external services and models.\n\n## Architecture\nThe deployment architecture consists of several key components:\n- **API Server**: Handles requests and interacts with the model provider.\n- **Data Pipeline**: Manages the flow of data between the codebase and the model.\n- **Service Layer**: Separates concerns and enables modular scaling.\n- **Database**: Stores configuration and state information.\n\n## Components\nThe deployment includes the following components:\n- **Model Provider**: Supports multiple model providers (Google Gemini, OpenAI, OpenRouter, Ollama).\n- **Configuration Manager**: Handles environment variables and model selection.\n- **Deployment Manager**: Automates the process of setting up and running the application.\n\n## Data Flow\nData flows through the system as follows:\n1. **Code Analysis**: The system analyzes the codebase to create embeddings for efficient retrieval.\n2. **Model Integration**: The model provider is selected and the model is initialized.\n3. **Documentation Generation**: The AI model generates documentation based on the code analysis.\n4. **Visualization**: Mermaid diagrams are generated to visualize the architecture and data flow.\n\n## Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    AB --> B\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n    M -->|Azure| E5[Generate with Azure]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n    E5 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4,E5 process;\n    class H result;\n```\n\n## Tables\n| Feature                | Description                                                                 |\n|------------------------|-----------------------------------------------------------------------------|\n| Model Providers        | Supports Google Gemini, OpenAI, OpenRouter, Ollama, and Azure models        |\n| Configuration Options  | Includes environment variables, model selection, and deployment settings    |\n| Data Models            | Stores repository information, model embeddings, and deployment logs        |\n\n## Code Snippets\n```bash\n# Example of Dockerfile\nFROM python:3.9-slim\nWORKDIR /app\nCOPY . .\nRUN pip install -r requirements.txt\nCMD [\"python\", \"main.py\"]\n```\n\n## Source Citations\nSources: Dockerfile:1-10\nSources: docker-compose.yml:1-5\nSources: run.sh:1-10\nSources: README.md:1-10\nSources: messages.en.json:1-10",
+            "filePaths": [
+                "Dockerfile",
+                "docker-compose.yml",
+                "run.sh"
+            ],
+            "importance": "medium",
+            "relatedPages": [
+                "section-9"
+            ]
+        },
+        "page-9": {
+            "id": "page-9",
+            "title": "Extensibility and Customization",
+            "content": "<details>\n<summary>Relevant source files</summary>\n\nRemember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the <details> block. JUST START with the <details> block.\nThe following files were used as context for generating this wiki page:\n\n- [README.es.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/README.es.md)\n- [README.fr.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/README.fr.md)\n- [README.ja.md](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/README.ja.md)\n- [api/api.py](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/api/api.py)\n- [src/messages/ru.json](https://github.com/AsyncFuncAI/deepwiki-open/blob/main/src/messages/ru.json)\n</details>\n\n# Extensibility and Customization\n\n## Introduction\nExtensibility and Customization are core features of DeepWiki-Open, enabling users to tailor the system to their specific needs. The project supports modular architecture, allowing developers to add new functionality, customize existing components, and integrate third-party models. Key aspects include:\n\n- **Modular Design**: The system is built with reusable components, making it easy to extend.\n- **Customizable Models**: Users can select from multiple model providers (Google Gemini, OpenAI, OpenRouter, Ollama) and configure them to suit their requirements.\n- **API Flexibility**: The API allows for dynamic configuration, enabling users to customize behavior through endpoints and parameters.\n\n## Detailed Sections\n\n### Architecture\nThe system follows a layered architecture, with the following components:\n- **Backend API**: Handles requests, processes data, and interacts with the frontend.\n- **Frontend UI**: Provides a user interface for interacting with the wiki.\n- **Model Layer**: Manages the AI models used for documentation generation and diagram creation.\n\n### Components\nKey components include:\n- **Model Provider Selection**: Users can choose from supported providers (Google, OpenAI, OpenRouter, Ollama).\n- **Wiki Structure**: The system organizes content into structured sections, allowing for customization of layout and content.\n- **Data Flow**: Data is processed through a pipeline that includes code embeddings and model interactions.\n\n### Data Flow\nData flows through the system as follows:\n1. **Code Analysis**: The system analyzes the codebase to create embeddings for intelligent retrieval.\n2. **Documentation Generation**: AI models generate documentation based on the analysis.\n3. **Diagram Creation**: Mermaid diagrams are generated to visualize the architecture and data flow.\n\n### API Endpoints\nKey API endpoints include:\n- **Model Configuration**: Allows users to select and configure models.\n- **Wiki Structure**: Enables customization of the wiki's layout and content.\n- **Data Management**: Provides tools for managing and querying data.\n\n### Configuration Elements\nUsers can customize the following:\n- **Model Providers**: Choose from supported providers.\n- **Language Settings**: Select the language for the wiki.\n- **Export Options**: Configure how the wiki is exported (markdown or JSON).\n\n## Mermaid Diagrams\n```mermaid\ngraph TD\n    A[User inputs GitHub/GitLab/Bitbucket repo] --> AA{Private repo?}\n    AA -->|Yes| AB[Add access token]\n    AA -->|No| B[Clone Repository]\n    B --> C[Analyze Code Structure]\n    C --> D[Create Code Embeddings]\n\n    D --> M{Select Model Provider}\n    M -->|Google Gemini| E1[Generate with Gemini]\n    M -->|OpenAI| E2[Generate with OpenAI]\n    M -->|OpenRouter| E3[Generate with OpenRouter]\n    M -->|Local Ollama| E4[Generate with Ollama]\n    M -->|Azure| E5[Generate with Azure]\n\n    E1 --> E[Generate Documentation]\n    E2 --> E\n    E3 --> E\n    E4 --> E\n    E5 --> E\n\n    D --> F[Create Visual Diagrams]\n    E --> G[Organize as Wiki]\n    F --> G\n    G --> H[Interactive DeepWiki]\n\n    classDef process stroke-width:2px;\n    classDef data stroke-width:2px;\n    classDef result stroke-width:2px;\n    classDef decision stroke-width:2px;\n\n    class A,D data;\n    class AA,M decision;\n    class B,C,E,F,G,AB,E1,E2,E3,E4,E5 process;\n    class H result;\n```\n\n## Tables\n| Feature | Description |\n|--------|-------------|\n| Model Providers | Supported providers: Google, OpenAI, OpenRouter, Ollama, Azure |\n| Language Options | Available languages: English, Vietnamese, Japanese, French, Russian, Spanish, Korean, Portuguese (Brazilian) |\n| Export Formats | Markdown or JSON |\n\n## Code Snippets\n```python\n# Example of model configuration\nfrom api.config import configs, WIKI_AUTH_MODE, WIKI_AUTH_CODE\n\n@app.get(\"/lang/config\")\nasync def get_lang_config():\n    return configs[\"lang_config\"]\n\n@app.get(\"/auth/status\")\nasync def get_auth_status():\n    \"\"\"\n    Check if authentication is required for the wiki.\n    \"\"\"\n    return {\"auth_required\": WIKI_AUTH_MODE}\n```\n\n## Source Citations\nSources: [api/api.py:10-15](), [README.es.md:10-15](), [README.fr.md:10-15](), [README.ja.md:10-15](), [src/messages/ru.json:10-15]()\n\n## Technical Accuracy\nAll information is derived solely from the provided source files. No external knowledge is used.\n\n## Clarity and Conciseness\nThe content is clear, professional, and concise, focusing on the key aspects of Extensibility and Customization.\n\n## Conclusion/Summary\nExtensibility and Customization in DeepWiki-Open allow users to tailor the system to their specific needs. The modular architecture, customizable models, and flexible API endpoints enable developers to add new functionality and customize existing components. The system supports multiple model providers and language options, ensuring flexibility and adaptability.",
+            "filePaths": [
+                "README.es.md",
+                "README.fr.md",
+                "README.ja.md"
+            ],
+            "importance": "medium",
+            "relatedPages": [
+                "section-10"
+            ]
+        }
+    },
+    "repo_url": "https://github.com/AsyncFuncAI/deepwiki-open",
+    "repo": {
+        "owner": "AsyncFuncAI",
+        "repo": "deepwiki-open",
+        "type": "github",
+        "token": null,
+        "localPath": null,
+        "repoUrl": "https://github.com/AsyncFuncAI/deepwiki-open"
+    },
+    "provider": "ollama",
+    "model": "qwen3:1.7b",
+    "logs": [
+        "Generating wiki for AsyncFuncAI/deepwiki-open (github) using provider=ollama.",
+        "Fetched repository structure with default branch 'main'.",
+        "Generated wiki structure with 9 pages.",
+        "Generating content for page 'Overview'.",
+        "Generating content for page 'System Architecture'.",
+        "Generating content for page 'Core Features'.",
+        "Generating content for page 'Data Management/Flow'.",
+        "Generating content for page 'Frontend Components'.",
+        "Generating content for page 'Backend Systems'.",
+        "Generating content for page 'Model Integration'.",
+        "Generating content for page 'Deployment/Infrastructure'.",
+        "Generating content for page 'Extensibility and Customization'.",
+        "Wiki content cached successfully."
+    ]
+}

@@ -1,14 +1,19 @@
 import os
 import logging
+import re
+from urllib.parse import urlparse, quote
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from typing import List, Optional, Dict, Any, Literal
+from typing import List, Optional, Dict, Any, Literal, Tuple
 import json
 from datetime import datetime
 from pydantic import BaseModel, Field
 import google.generativeai as genai
 import asyncio
+import httpx
+from xml.etree import ElementTree as ET
+import websockets
 
 # Configure logging
 from api.logging_config import setup_logging
@@ -97,6 +102,7 @@ class WikiCacheData(BaseModel):
     repo: Optional[RepoInfo] = None
     provider: Optional[str] = None
     model: Optional[str] = None
+    logs: Optional[List[str]] = None
 
 class WikiCacheRequest(BaseModel):
     """
@@ -116,6 +122,26 @@ class WikiExportRequest(BaseModel):
     repo_url: str = Field(..., description="URL of the repository")
     pages: List[WikiPage] = Field(..., description="List of wiki pages to export")
     format: Literal["markdown", "json"] = Field(..., description="Export format (markdown or json)")
+
+class WikiGenerationRequest(BaseModel):
+    """
+    Model for requesting a full wiki generation run.
+    """
+    repo_url: str = Field(..., description="Repository URL to analyze")
+    model_provider: str = Field("google", description="Model provider (google, openai, ollama, etc.)")
+    model_name: Optional[str] = Field(None, description="Specific model to use")
+    force_regenerate: bool = Field(False, description="Regenerate even if cached data exists")
+    token: Optional[str] = Field(None, description="Access token for private repositories")
+    repo_type: Optional[str] = Field(None, description="Repository type override")
+    language: Optional[str] = Field("en", description="Target language for wiki content")
+    is_comprehensive: bool = Field(True, description="Whether to build a comprehensive wiki structure")
+    excluded_dirs: Optional[str] = Field(None, description="Newline-separated directories to exclude")
+    excluded_files: Optional[str] = Field(None, description="Newline-separated file globs to exclude")
+    included_dirs: Optional[str] = Field(None, description="Newline-separated directories to include")
+    included_files: Optional[str] = Field(None, description="Newline-separated files to include")
+    custom_model: Optional[str] = Field(None, description="Custom model identifier")
+    is_custom_model: bool = Field(False, description="Flag indicating if custom model should be used")
+    verbose: bool = Field(False, description="Return verbose logs describing the generation workflow")
 
 # --- Model Configuration Models ---
 class Model(BaseModel):
@@ -455,6 +481,639 @@ async def save_wiki_cache(data: WikiCacheRequest) -> bool:
     except Exception as e:
         logger.error(f"Unexpected error saving wiki cache to {cache_path}: {e}", exc_info=True)
         return False
+
+# --- Wiki Generation Helper Functions ---
+
+LANGUAGE_LABELS = {
+    "en": "English",
+    "ja": "Japanese (日本語)",
+    "zh": "Mandarin Chinese (中文)",
+    "zh-tw": "Traditional Chinese (繁體中文)",
+    "es": "Spanish (Español)",
+    "kr": "Korean (한국어)",
+    "vi": "Vietnamese (Tiếng Việt)",
+    "pt-br": "Brazilian Portuguese (Português Brasileiro)",
+    "fr": "Français (French)",
+    "ru": "Русский (Russian)"
+}
+
+def _get_language_label(language: str) -> str:
+    return LANGUAGE_LABELS.get(language, "English")
+
+def _clean_markdown_fences(text: str) -> str:
+    cleaned = text.strip()
+    cleaned = re.sub(r"^```(?:markdown|xml)?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"```$", "", cleaned).strip()
+    return cleaned
+
+def _detect_repo_type(repo_url: str, override: Optional[str] = None) -> str:
+    if override:
+        return override
+    try:
+        hostname = urlparse(repo_url).hostname or ""
+    except Exception:
+        hostname = ""
+    hostname = hostname.lower()
+    if "bitbucket" in hostname:
+        return "bitbucket"
+    if "gitlab" in hostname:
+        return "gitlab"
+    if "github" in hostname:
+        return "github"
+    return "github"
+
+def _extract_owner_repo(repo_url: str) -> Tuple[str, str]:
+    parsed = urlparse(repo_url)
+    if not parsed.path:
+        raise ValueError("Repository URL must include an owner and repository name")
+    parts = [part for part in parsed.path.strip("/").split("/") if part]
+    if len(parts) < 2:
+        raise ValueError("Repository URL must include both owner and repository segments")
+    owner = parts[0]
+    repo = parts[-1].replace(".git", "")
+    return owner, repo
+
+def _get_github_api_base(repo_url: str) -> str:
+    parsed = urlparse(repo_url)
+    hostname = (parsed.hostname or "").lower()
+    if hostname in ("github.com", ""):
+        return "https://api.github.com"
+    scheme = parsed.scheme or "https"
+    return f"{scheme}://{parsed.hostname}/api/v3"
+
+def _generate_file_url(repo_url: Optional[str], repo_type: str, default_branch: str, file_path: str) -> str:
+    if not repo_url or repo_type == "local":
+        return file_path
+    base = repo_url.rstrip("/")
+    if repo_type == "gitlab":
+        return f"{base}/-/blob/{default_branch}/{file_path}"
+    if repo_type == "bitbucket":
+        return f"{base}/src/{default_branch}/{file_path}"
+    return f"{base}/blob/{default_branch}/{file_path}"
+
+def _build_language_instruction(language: str) -> str:
+    label = _get_language_label(language)
+    return label
+
+async def _call_chat_endpoint(payload: Dict[str, Any]) -> str:
+    server_base_url = os.environ.get("SERVER_BASE_URL", "http://localhost:8001").rstrip("/")
+
+    # Attempt WebSocket call first (mirrors frontend behavior)
+    ws_url = None
+    if server_base_url.startswith("http://"):
+        ws_url = "ws://" + server_base_url[len("http://"):] + "/ws/chat"
+    elif server_base_url.startswith("https://"):
+        ws_url = "wss://" + server_base_url[len("https://"):] + "/ws/chat"
+
+    if ws_url:
+        try:
+            async with websockets.connect(ws_url, max_size=None, ping_interval=None, ping_timeout=None) as websocket:
+                await websocket.send(json.dumps(payload))
+                ws_chunks: List[str] = []
+                async for message in websocket:
+                    ws_chunks.append(message)
+                if ws_chunks:
+                    return "".join(ws_chunks)
+        except Exception as ws_error:
+            logger.warning(f"WebSocket chat failed ({ws_url}): {ws_error}. Falling back to HTTP.")
+
+    # HTTP streaming fallback
+    target_url = f"{server_base_url}/chat/completions/stream"
+    async with httpx.AsyncClient(timeout=httpx.Timeout(None)) as client:
+        try:
+            async with client.stream("POST", target_url, json=payload) as response:
+                if response.status_code >= 400:
+                    error_body = await response.aread()
+                    raise HTTPException(status_code=response.status_code, detail=error_body.decode("utf-8", errors="replace"))
+                chunks: List[str] = []
+                async for chunk in response.aiter_text():
+                    chunks.append(chunk)
+        except httpx.HTTPError as exc:
+            logger.error(f"HTTP error when calling chat endpoint: {exc}")
+            raise HTTPException(status_code=502, detail=f"Failed to reach chat endpoint: {exc}") from exc
+    return "".join(chunks)
+
+def _check_generation_errors(response_text: str):
+    if "Error preparing retriever: Environment variable OPENAI_API_KEY must be set" in response_text:
+        raise HTTPException(status_code=500, detail="OPENAI_API_KEY environment variable is not set. Please configure it before generating a wiki.")
+    if "Ollama model" in response_text and "not found" in response_text:
+        raise HTTPException(status_code=500, detail="The specified Ollama embedding model was not found. Please install the model locally or update the configuration.")
+
+async def _fetch_github_structure(owner: str, repo: str, repo_url: str, token: Optional[str]) -> Tuple[str, str, str]:
+    headers = {
+        "Accept": "application/vnd.github.v3+json"
+    }
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    base_url = _get_github_api_base(repo_url)
+    default_branch = "main"
+    tree_data = None
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+        try:
+            repo_info = await client.get(f"{base_url}/repos/{owner}/{repo}", headers=headers)
+            if repo_info.status_code == 200:
+                repo_json = repo_info.json()
+                default_branch = repo_json.get("default_branch") or "main"
+        except httpx.HTTPError as exc:
+            logger.warning(f"Unable to fetch repo info for default branch: {exc}")
+
+        branches = []
+        if default_branch:
+            branches.append(default_branch)
+        branches.extend(["main", "master"])
+        seen = set()
+        branches = [b for b in branches if not (b in seen or seen.add(b))]
+
+        for branch in branches:
+            try:
+                response = await client.get(f"{base_url}/repos/{owner}/{repo}/git/trees/{branch}?recursive=1", headers=headers)
+            except httpx.HTTPError as exc:
+                logger.error(f"Error fetching GitHub tree for branch {branch}: {exc}")
+                continue
+            if response.status_code == 200:
+                tree_data = response.json()
+                default_branch = branch
+                break
+            else:
+                logger.warning(f"GitHub tree request failed for {branch}: {response.status_code} {response.text}")
+
+        if not tree_data or "tree" not in tree_data:
+            raise HTTPException(status_code=500, detail="Could not fetch GitHub repository structure. Repository might be empty or inaccessible.")
+
+        file_tree = "\n".join(item["path"] for item in tree_data["tree"] if item.get("type") == "blob")
+
+        readme = ""
+        readme_headers = headers.copy()
+        readme_headers["Accept"] = "application/vnd.github.v3.raw"
+        try:
+            readme_resp = await client.get(f"{base_url}/repos/{owner}/{repo}/readme", headers=readme_headers)
+            if readme_resp.status_code == 200:
+                readme = readme_resp.text
+        except httpx.HTTPError as exc:
+            logger.warning(f"Unable to fetch GitHub README: {exc}")
+
+    return file_tree, readme, default_branch or "main"
+
+async def _fetch_gitlab_structure(owner: str, repo: str, repo_url: str, token: Optional[str]) -> Tuple[str, str, str]:
+    parsed = urlparse(repo_url)
+    domain = f"{parsed.scheme or 'https'}://{parsed.hostname or 'gitlab.com'}"
+    project_path = parsed.path.strip("/").replace(".git", "")
+    encoded_project_path = quote(project_path, safe="")
+    headers = {}
+    if token:
+        headers["PRIVATE-TOKEN"] = token
+    default_branch = "main"
+    file_paths: List[str] = []
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+        project_info_url = f"{domain}/api/v4/projects/{encoded_project_path}"
+        project_resp = await client.get(project_info_url, headers=headers)
+        if project_resp.status_code != 200:
+            raise HTTPException(status_code=project_resp.status_code, detail=f"GitLab project info error: {project_resp.text}")
+        project_info = project_resp.json()
+        default_branch = project_info.get("default_branch") or "main"
+
+        page = 1
+        more_pages = True
+        while more_pages:
+            tree_url = f"{project_info_url}/repository/tree?recursive=true&per_page=100&page={page}"
+            response = await client.get(tree_url, headers=headers)
+            if response.status_code != 200:
+                raise HTTPException(status_code=response.status_code, detail=f"Error fetching GitLab repository structure (page {page}): {response.text}")
+            page_data = response.json()
+            file_paths.extend(item["path"] for item in page_data if item.get("type") == "blob")
+            next_page = response.headers.get("x-next-page")
+            more_pages = bool(next_page)
+            page = int(next_page) if next_page else page + 1
+
+        readme = ""
+        readme_url = f"{project_info_url}/repository/files/README.md/raw?ref={default_branch}"
+        readme_resp = await client.get(readme_url, headers=headers)
+        if readme_resp.status_code == 200:
+            readme = readme_resp.text
+
+    if not file_paths:
+        raise HTTPException(status_code=500, detail="Could not fetch GitLab repository structure. Repository might be empty or inaccessible.")
+
+    file_tree = "\n".join(file_paths)
+    return file_tree, readme, default_branch or "main"
+
+async def _fetch_bitbucket_structure(owner: str, repo: str, repo_url: str, token: Optional[str]) -> Tuple[str, str, str]:
+    repo_path = urlparse(repo_url).path.strip("/").replace(".git", "")
+    encoded_repo = quote(repo_path, safe="")
+    headers = {}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    default_branch = ""
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+        project_info_url = f"https://api.bitbucket.org/2.0/repositories/{encoded_repo}"
+        response = await client.get(project_info_url, headers=headers)
+        if response.status_code != 200:
+            raise HTTPException(status_code=response.status_code, detail=f"Bitbucket project info error: {response.text}")
+        project_info = response.json()
+        main_branch = project_info.get("mainbranch", {})
+        default_branch = main_branch.get("name", "main")
+
+        structure_url = f"https://api.bitbucket.org/2.0/repositories/{encoded_repo}/src/{default_branch}/?recursive=true&per_page=100"
+        structure_resp = await client.get(structure_url, headers=headers)
+        if structure_resp.status_code != 200:
+            raise HTTPException(status_code=structure_resp.status_code, detail=f"Bitbucket file tree error: {structure_resp.text}")
+        files_data = structure_resp.json()
+        values = files_data.get("values", [])
+        file_paths = [item["path"] for item in values if item.get("type") == "commit_file"]
+        if not file_paths:
+            raise HTTPException(status_code=500, detail="Could not fetch Bitbucket repository structure. Repository might be empty or inaccessible.")
+
+        readme = ""
+        readme_resp = await client.get(f"https://api.bitbucket.org/2.0/repositories/{encoded_repo}/src/{default_branch}/README.md", headers=headers)
+        if readme_resp.status_code == 200:
+            readme = readme_resp.text
+
+    return "\n".join(file_paths), readme, default_branch or "main"
+
+async def _fetch_repository_structure(repo_url: str, repo_type: str, owner: str, repo: str, token: Optional[str]) -> Tuple[str, str, str]:
+    if repo_type == "gitlab":
+        return await _fetch_gitlab_structure(owner, repo, repo_url, token)
+    if repo_type == "bitbucket":
+        return await _fetch_bitbucket_structure(owner, repo, repo_url, token)
+    return await _fetch_github_structure(owner, repo, repo_url, token)
+
+def _build_structure_prompt(owner: str, repo: str, file_tree: str, readme: str, language: str, is_comprehensive: bool) -> str:
+    language_label = _build_language_instruction(language)
+    if is_comprehensive:
+        structure_section = """
+Create a structured wiki with the following main sections:
+- Overview (general information about the project)
+- System Architecture (how the system is designed)
+- Core Features (key functionality)
+- Data Management/Flow: If applicable, how data is stored, processed, accessed, and managed (e.g., database schema, data pipelines, state management).
+- Frontend Components (UI elements, if applicable.)
+- Backend Systems (server-side components)
+- Model Integration (AI model connections)
+- Deployment/Infrastructure (how to deploy, what's the infrastructure like)
+- Extensibility and Customization: If the project architecture supports it, explain how to extend or customize its functionality (e.g., plugins, theming, custom modules, hooks).
+
+Each section should contain relevant pages. For example, the "Frontend Components" section might include pages for "Home Page", "Repository Wiki Page", "Ask Component", etc.
+
+Return your analysis in the following XML format:
+
+<wiki_structure>
+  <title>[Overall title for the wiki]</title>
+  <description>[Brief description of the repository]</description>
+  <sections>
+    <section id="section-1">
+      <title>[Section title]</title>
+      <pages>
+        <page_ref>page-1</page_ref>
+        <page_ref>page-2</page_ref>
+      </pages>
+      <subsections>
+        <section_ref>section-2</section_ref>
+      </subsections>
+    </section>
+  </sections>
+  <pages>
+    <page id="page-1">
+      <title>[Page title]</title>
+      <description>[Brief description of what this page will cover]</description>
+      <importance>high|medium|low</importance>
+      <relevant_files>
+        <file_path>[Path to a relevant file]</file_path>
+      </relevant_files>
+      <related_pages>
+        <related>page-2</related>
+      </related_pages>
+      <parent_section>section-1</parent_section>
+    </page>
+  </pages>
+</wiki_structure>
+"""
+    else:
+        structure_section = """
+Return your analysis in the following XML format:
+
+<wiki_structure>
+  <title>[Overall title for the wiki]</title>
+  <description>[Brief description of the repository]</description>
+  <pages>
+    <page id="page-1">
+      <title>[Page title]</title>
+      <description>[Brief description of what this page will cover]</description>
+      <importance>high|medium|low</importance>
+      <relevant_files>
+        <file_path>[Path to a relevant file]</file_path>
+      </relevant_files>
+      <related_pages>
+        <related>page-2</related>
+      </related_pages>
+    </page>
+  </pages>
+</wiki_structure>
+"""
+
+    pages_required = "8-12" if is_comprehensive else "4-6"
+    return f"""Analyze this repository {owner}/{repo} and create a wiki structure for it.
+
+1. The complete file tree of the project:
+<file_tree>
+{file_tree}
+</file_tree>
+
+2. The README file of the project:
+<readme>
+{readme}
+</readme>
+
+I want to create a wiki for this repository. Determine the most logical structure for a wiki based on the repository's content.
+
+IMPORTANT: The wiki content will be generated in {language_label} language.
+
+When designing the wiki structure, include pages that would benefit from visual diagrams, such as:
+- Architecture overviews
+- Data flow descriptions
+- Component relationships
+- Process workflows
+- State machines
+- Class hierarchies
+
+{structure_section}
+
+IMPORTANT FORMATTING INSTRUCTIONS:
+- Return ONLY the valid XML structure specified above
+- DO NOT wrap the XML in markdown code blocks (no ``` or ```xml)
+- DO NOT include any explanation text before or after the XML
+- Ensure the XML is properly formatted and valid
+- Start directly with <wiki_structure> and end with </wiki_structure>
+
+IMPORTANT:
+1. Create {pages_required} pages that would make a {"comprehensive" if is_comprehensive else "concise"} wiki for this repository
+2. Each page should focus on a specific aspect of the codebase (e.g., architecture, key features, setup)
+3. The relevant_files should be actual files from the repository that would be used to generate that page
+4. Return ONLY valid XML with the structure specified above, with no markdown code block delimiters"""
+
+def _build_page_prompt(page: WikiPage, language: str, file_paths: List[str], repo_url: Optional[str], repo_type: str, default_branch: str) -> str:
+    file_links = "\n".join(f"- [{path}]({_generate_file_url(repo_url, repo_type, default_branch, path)})" for path in file_paths)
+    language_label = _build_language_instruction(language)
+    return f"""You are an expert technical writer and software architect.
+Your task is to generate a comprehensive and accurate technical wiki page in Markdown format about a specific feature, system, or module within a given software project.
+
+You will be given:
+1. The "[WIKI_PAGE_TOPIC]" for the page you need to create.
+2. A list of "[RELEVANT_SOURCE_FILES]" from the project that you MUST use as the sole basis for the content. You have access to the full content of these files. You MUST use AT LEAST 5 relevant source files for comprehensive coverage - if fewer are provided, search for additional related files in the codebase.
+
+CRITICAL STARTING INSTRUCTION:
+The very first thing on the page MUST be a `<details>` block listing ALL the `[RELEVANT_SOURCE_FILES]` you used to generate the content. There MUST be AT LEAST 5 source files listed - if fewer were provided, you MUST find additional related files to include.
+Format it exactly like this:
+<details>
+<summary>Relevant source files</summary>
+
+Remember, do not provide any acknowledgements, disclaimers, apologies, or any other preface before the `<details>` block. JUST START with the `<details>` block.
+The following files were used as context for generating this wiki page:
+
+{file_links if file_links else "- No files were supplied, please search the repository for relevant files."}
+<!-- Add additional relevant files if fewer than 5 were provided -->
+</details>
+
+Immediately after the `<details>` block, the main title of the page should be a H1 Markdown heading: `# {page.title}`.
+
+Based ONLY on the content of the `[RELEVANT_SOURCE_FILES]`:
+
+1.  **Introduction:** Start with a concise introduction (1-2 paragraphs) explaining the purpose, scope, and high-level overview of "{page.title}" within the context of the overall project. If relevant, and if information is available in the provided files, link to other potential wiki pages using the format `[Link Text](#page-anchor-or-id)`.
+
+2.  **Detailed Sections:** Break down "{page.title}" into logical sections using H2 (`##`) and H3 (`###`) Markdown headings. For each section:
+    *   Explain the architecture, components, data flow, or logic relevant to the section's focus, as evidenced in the source files.
+    *   Identify key functions, classes, data structures, API endpoints, or configuration elements pertinent to that section.
+
+3.  **Mermaid Diagrams:**
+    *   EXTENSIVELY use Mermaid diagrams (e.g., `flowchart TD`, `sequenceDiagram`, `classDiagram`, `erDiagram`, `graph TD`) to visually represent architectures, flows, relationships, and schemas found in the source files.
+    *   Ensure diagrams are accurate and directly derived from information in the `[RELEVANT_SOURCE_FILES]`.
+    *   Provide a brief explanation before or after each diagram to give context.
+    *   CRITICAL: All diagrams MUST follow strict vertical orientation and Mermaid syntax guidelines from the repository instructions.
+
+4.  **Tables:** Use Markdown tables to summarize information such as features, APIs, configuration options, or data models.
+
+5.  **Code Snippets (ENTIRELY OPTIONAL):** Include short, relevant code snippets directly from the `[RELEVANT_SOURCE_FILES]` to illustrate key implementation details if they add clarity.
+
+6.  **Source Citations:** Every significant statement, diagram, or table must cite the exact source file and line numbers using format `Sources: [filename.ext:start_line-end_line]()`.
+
+7.  **Technical Accuracy:** All information must be derived SOLELY from the `[RELEVANT_SOURCE_FILES]`. Do not infer beyond the provided code.
+
+8.  **Clarity and Conciseness:** Use clear, professional, and concise technical language.
+
+9.  **Conclusion/Summary:** End with a brief summary if appropriate for "{page.title}".
+
+IMPORTANT: Generate the content in {language_label} language.
+
+Remember:
+- Ground every claim in the provided source files.
+- Prioritize accuracy and direct representation of the code's functionality and structure.
+- Structure the document logically for easy understanding by other developers.
+"""
+
+def _build_chat_payload(
+    base_prompt: str,
+    repo_url: str,
+    repo_type: str,
+    generation_request: WikiGenerationRequest,
+    language: str
+) -> Dict[str, Any]:
+    payload: Dict[str, Any] = {
+        "repo_url": repo_url,
+        "type": repo_type,
+        "messages": [{"role": "user", "content": base_prompt}]
+    }
+    if generation_request.token:
+        payload["token"] = generation_request.token
+    payload["provider"] = generation_request.model_provider
+    if generation_request.model_name:
+        payload["model"] = generation_request.model_name
+    if generation_request.is_custom_model and generation_request.custom_model:
+        payload["custom_model"] = generation_request.custom_model
+    payload["language"] = language
+    if generation_request.excluded_dirs:
+        payload["excluded_dirs"] = generation_request.excluded_dirs
+    if generation_request.excluded_files:
+        payload["excluded_files"] = generation_request.excluded_files
+    if generation_request.included_dirs:
+        payload["included_dirs"] = generation_request.included_dirs
+    if generation_request.included_files:
+        payload["included_files"] = generation_request.included_files
+    return payload
+
+def _parse_wiki_structure_xml(xml_text: str, is_comprehensive: bool) -> Tuple[str, str, List[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
+    safe_text = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]", "", xml_text)
+    try:
+        root = ET.fromstring(safe_text)
+    except ET.ParseError as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to parse wiki structure XML: {exc}") from exc
+
+    title = root.findtext("title", default="")
+    description = root.findtext("description", default="")
+    pages: List[Dict[str, Any]] = []
+    for page_el in root.findall(".//page"):
+        page_id = page_el.get("id") or f"page-{len(pages) + 1}"
+        title_text = (page_el.findtext("title") or "").strip()
+        importance_text = (page_el.findtext("importance") or "medium").lower()
+        if importance_text not in {"high", "medium", "low"}:
+            importance_text = "medium"
+        file_paths = [fp.text.strip() for fp in page_el.findall(".//file_path") if fp.text]
+        related_pages = [rel.text.strip() for rel in page_el.findall(".//related") if rel.text]
+        pages.append({
+            "id": page_id,
+            "title": title_text,
+            "content": "",
+            "filePaths": file_paths,
+            "importance": importance_text,
+            "relatedPages": related_pages
+        })
+
+    sections: List[Dict[str, Any]] = []
+    root_sections: List[str] = []
+    if is_comprehensive:
+        section_elements = root.findall(".//section")
+        referenced_sections = set()
+        for section_el in section_elements:
+            section_id = section_el.get("id") or f"section-{len(sections) + 1}"
+            section_title = (section_el.findtext("title") or "").strip()
+            page_refs = [ref.text.strip() for ref in section_el.findall(".//page_ref") if ref.text]
+            subsection_refs = [ref.text.strip() for ref in section_el.findall(".//section_ref") if ref.text]
+            sections.append({
+                "id": section_id,
+                "title": section_title,
+                "pages": page_refs,
+                "subsections": subsection_refs or None
+            })
+            referenced_sections.update(subsection_refs)
+        root_sections = [section["id"] for section in sections if section["id"] not in referenced_sections]
+
+    return title, description, pages, sections, root_sections
+
+@app.post("/wiki/generate", response_model=WikiCacheData)
+async def generate_wiki(request: WikiGenerationRequest):
+    """
+    Generate a wiki by orchestrating structure generation and per-page content creation.
+    """
+    if not request.repo_url:
+        raise HTTPException(status_code=400, detail="repo_url is required")
+
+    try:
+        owner, repo = _extract_owner_repo(request.repo_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    repo_type = _detect_repo_type(request.repo_url, request.repo_type)
+    language = request.language or configs["lang_config"]["default"]
+    supported_langs = configs["lang_config"]["supported_languages"]
+    if language not in supported_langs:
+        language = configs["lang_config"]["default"]
+
+    verbose_logs: List[str] = []
+    context_prefix = f"[wiki:{owner}/{repo}] "
+
+    def add_verbose_log(message: str):
+        logger.info(message)
+        if request.verbose:
+            verbose_logs.append(message)
+            try:
+                print(f"{context_prefix}{message}", flush=True)
+            except Exception:
+                pass
+
+    if not request.force_regenerate:
+        cached = await read_wiki_cache(owner, repo, repo_type, language)
+        if cached and cached.generated_pages:
+            add_verbose_log("Returning cached wiki data without regeneration.")
+            if request.verbose:
+                cached.logs = verbose_logs
+            return cached
+
+    add_verbose_log(f"Generating wiki for {owner}/{repo} ({repo_type}) using provider={request.model_provider}.")
+    file_tree, readme, default_branch = await _fetch_repository_structure(request.repo_url, repo_type, owner, repo, request.token)
+    add_verbose_log(f"Fetched repository structure with default branch '{default_branch}'.")
+
+    structure_prompt = _build_structure_prompt(owner, repo, file_tree, readme, language, request.is_comprehensive)
+    structure_payload = _build_chat_payload(structure_prompt, request.repo_url, repo_type, request, language)
+    structure_response = await _call_chat_endpoint(structure_payload)
+    _check_generation_errors(structure_response)
+    cleaned_structure = _clean_markdown_fences(structure_response)
+
+    xml_match = re.search(r"<wiki_structure>[\s\S]*?</wiki_structure>", cleaned_structure, flags=re.IGNORECASE)
+    if not xml_match:
+        snippet = cleaned_structure.strip()
+        if len(snippet) > 500:
+            snippet = snippet[:500] + "..."
+        add_verbose_log(f"Model response missing <wiki_structure>. Raw output snippet: {snippet or '<empty response>'}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Model response did not include a <wiki_structure> block. Raw output (truncated to 500 chars): {snippet or '<empty response>'}"
+        )
+
+    title, description, pages_data, sections_data, root_sections = _parse_wiki_structure_xml(xml_match.group(0), request.is_comprehensive)
+    if not pages_data:
+        raise HTTPException(status_code=500, detail="Wiki structure response did not contain any pages.")
+
+    wiki_pages = [WikiPage(**page) for page in pages_data]
+    wiki_sections = [WikiSection(**section) for section in sections_data] if sections_data else []
+    add_verbose_log(f"Generated wiki structure with {len(wiki_pages)} pages.")
+
+    wiki_structure = WikiStructureModel(
+        id="wiki",
+        title=title,
+        description=description,
+        pages=wiki_pages,
+        sections=wiki_sections,
+        rootSections=root_sections
+    )
+
+    generated_pages: Dict[str, WikiPage] = {}
+    for page in wiki_structure.pages:
+        add_verbose_log(f"Generating content for page '{page.title}'.")
+        page_prompt = _build_page_prompt(page, language, page.filePaths, request.repo_url, repo_type, default_branch)
+        page_payload = _build_chat_payload(page_prompt, request.repo_url, repo_type, request, language)
+        page_response = await _call_chat_endpoint(page_payload)
+        _check_generation_errors(page_response)
+        page_content = _clean_markdown_fences(page_response)
+        generated_pages[page.id] = WikiPage(
+            id=page.id,
+            title=page.title,
+            content=page_content,
+            filePaths=page.filePaths,
+            importance=page.importance,
+            relatedPages=page.relatedPages
+        )
+
+    repo_info = RepoInfo(
+        owner=owner,
+        repo=repo,
+        type=repo_type,
+        token=request.token,
+        localPath=None,
+        repoUrl=request.repo_url
+    )
+    model_identifier = request.custom_model if request.is_custom_model and request.custom_model else (request.model_name or "")
+
+    cache_request = WikiCacheRequest(
+        repo=repo_info,
+        language=language,
+        wiki_structure=wiki_structure,
+        generated_pages=generated_pages,
+        provider=request.model_provider,
+        model=model_identifier
+    )
+    await save_wiki_cache(cache_request)
+    add_verbose_log("Wiki content cached successfully.")
+
+    return WikiCacheData(
+        wiki_structure=wiki_structure,
+        generated_pages=generated_pages,
+        repo_url=request.repo_url,
+        repo=repo_info,
+        provider=request.model_provider,
+        model=model_identifier,
+        logs=verbose_logs if request.verbose else None
+    )
 
 # --- Wiki Cache API Endpoints ---
 

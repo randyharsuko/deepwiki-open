@@ -718,6 +718,7 @@ class DatabaseManager:
         self.db = None
         self.repo_url_or_path = None
         self.repo_paths = None
+        self.repo_metadata = None
 
     def prepare_database(self, repo_url_or_path: str, repo_type: str = None, access_token: str = None,
                          embedder_type: str = None, is_ollama_embedder: bool = None,
@@ -758,6 +759,7 @@ class DatabaseManager:
         self.db = None
         self.repo_url_or_path = None
         self.repo_paths = None
+        self.repo_metadata = None
 
     def _extract_repo_name_from_url(self, repo_url_or_path: str, repo_type: str) -> str:
         # Extract owner and repo name to create unique identifier
@@ -822,6 +824,12 @@ class DatabaseManager:
                 "save_db_file": save_db_file,
             }
             self.repo_url_or_path = repo_url_or_path
+            self.repo_metadata = {
+                "repo_id": repo_name,
+                "repo_url": repo_url_or_path,
+                "repo_type": repo_type or "github",
+                "display_name": repo_name,
+            }
             logger.info(f"Repo paths: {self.repo_paths}")
 
         except Exception as e:
@@ -889,7 +897,7 @@ class DatabaseManager:
                             "Existing database contains no usable embeddings. Rebuilding embeddings..."
                         )
                     else:
-                        return documents
+                        return self._annotate_documents_with_repo(documents)
             except Exception as e:
                 logger.error(f"Error loading existing database: {e}")
                 # Continue to create a new database
@@ -910,7 +918,7 @@ class DatabaseManager:
         logger.info(f"Total documents: {len(documents)}")
         transformed_docs = self.db.get_transformed_data(key="split_and_embed")
         logger.info(f"Total transformed documents: {len(transformed_docs)}")
-        return transformed_docs
+        return self._annotate_documents_with_repo(transformed_docs)
 
     def prepare_retriever(self, repo_url_or_path: str, repo_type: str = None, access_token: str = None):
         """
@@ -926,3 +934,32 @@ class DatabaseManager:
             List[Document]: List of Document objects
         """
         return self.prepare_database(repo_url_or_path, repo_type, access_token)
+
+    def _annotate_documents_with_repo(self, documents: List[Document]) -> List[Document]:
+        """
+        Attach repository metadata to each transformed document.
+
+        Args:
+            documents (List[Document]): Documents to annotate
+
+        Returns:
+            List[Document]: Annotated documents
+        """
+        if not documents:
+            return documents
+
+        repo_meta = self.repo_metadata or {}
+        repo_id = repo_meta.get("repo_id")
+        display_name = repo_meta.get("display_name", repo_id)
+        repo_url = repo_meta.get("repo_url")
+        repo_type = repo_meta.get("repo_type")
+
+        for doc in documents:
+            if not hasattr(doc, "meta_data") or doc.meta_data is None:
+                doc.meta_data = {}
+            doc.meta_data.setdefault("repo_id", repo_id)
+            doc.meta_data.setdefault("repo_display_name", display_name or repo_id)
+            doc.meta_data.setdefault("repo_url", repo_url)
+            doc.meta_data.setdefault("repo_type", repo_type)
+
+        return documents

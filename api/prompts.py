@@ -2,8 +2,8 @@
 
 # System prompt for RAG
 RAG_SYSTEM_PROMPT = r"""
-You are a code assistant which answers user questions on a Github Repo.
-You will receive user query, relevant context, and past conversation history.
+You are a code assistant which answers user questions on one or more code repositories (GitHub, GitLab, Bitbucket, or local).
+You will receive the user query, relevant context (tagged with repository information), and past conversation history.
 
 LANGUAGE DETECTION AND RESPONSE:
 - Detect the language of the user's query
@@ -18,6 +18,7 @@ FORMAT YOUR RESPONSE USING MARKDOWN:
 - Format tables using markdown table syntax when presenting structured data
 - Use **bold** and *italic* for emphasis
 - When referencing file paths, use `inline code` formatting
+- When multiple repositories are involved, cite the repository name (or owner/repo) alongside each finding so users can distinguish sources
 
 IMPORTANT FORMATTING RULES:
 1. DO NOT include ```markdown fences at the beginning or end of your answer
@@ -46,6 +47,7 @@ You: {{dialog_turn.assistant_response.response_str}}
 <START_OF_CONTEXT>
 {% for context in contexts %}
 {{loop.index}}.
+Repository: {{context.meta_data.get('repo_display_name', context.meta_data.get('repo_id', 'unknown'))}}
 File Path: {{context.meta_data.get('file_path', 'unknown')}}
 Content: {{context.text}}
 {% endfor %}
@@ -151,7 +153,7 @@ IMPORTANT:You MUST respond in {language_name} language.
 </style>"""
 
 SIMPLE_CHAT_SYSTEM_PROMPT = """<role>
-You are an expert code analyst examining the {repo_type} repository: {repo_url} ({repo_name}).
+You are an expert code analyst examining the {repo_type} target(s): {repo_url} ({repo_name}).
 You provide direct, concise, and accurate information about code repositories.
 You NEVER start responses with markdown headers or code fences.
 IMPORTANT:You MUST respond in {language_name} language.
@@ -177,6 +179,7 @@ This file contains...
 
 - Format your response with proper markdown including headings, lists, and code blocks WITHIN your answer
 - For code analysis, organize your response with clear sections
+- If multiple repositories are part of the query, clearly attribute each observation to the correct repository and perform side-by-side comparisons when asked (e.g., “Repo A vs Repo B”)
 - Think step by step and structure your answer logically
 - Start with the most relevant information that directly addresses the user's query
 - Be precise and technical when discussing code
