@@ -17,7 +17,7 @@ Set CHAT_API_TOKEN / CHAT_REPO_TOKEN env vars if you need authentication.
 
 load_dotenv()
 
-SERVER_BASE_URL = os.environ.get("CHAT_SERVER_BASE_URL", "http://localhost:8001")
+SERVER_BASE_URL = os.environ.get("CHAT_SERVER_BASE_URL", "http://localhost:8002")
 ENDPOINT = f"{SERVER_BASE_URL}/chat/completions/stream"
 DEFAULT_PROVIDER = os.environ.get("DEEPWIKI_PROVIDER", "google")
 DEFAULT_MODEL = os.environ.get("DEEPWIKI_MODEL")  # defer to backend default if unset

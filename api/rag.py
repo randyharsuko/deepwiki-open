@@ -1,6 +1,7 @@
 import logging
 import weakref
 import re
+import os
 from dataclasses import dataclass
 from typing import Any, List, Tuple, Dict
 from uuid import uuid4
@@ -9,6 +10,7 @@ import adalflow as adal
 
 from api.tools.embedder import get_embedder
 from api.prompts import RAG_SYSTEM_PROMPT as system_prompt, RAG_TEMPLATE
+from api.data_pipeline import get_max_embedder_length, truncate_text_to_max_tokens, count_tokens
 
 # Create our own implementation of the conversation classes
 @dataclass
@@ -200,7 +202,28 @@ class RAG(adal.Component):
                 query = query[0]
             instance = self_weakref()
             assert instance is not None, "RAG instance is no longer available, but the query embedder was called."
-            return instance.embedder(input=query)
+
+            # Guard query embedding input length. Large user prompts can exceed embedder context.
+            max_tokens = get_max_embedder_length(instance.embedder_type)
+            # Keep a safety reserve for tokenizer mismatch between tiktoken and Ollama internals.
+            reserve_tokens = int(os.getenv("MAX_EMBEDDER_QUERY_RESERVE_TOKENS", "128"))
+            guarded_query = truncate_text_to_max_tokens(
+                text=query,
+                max_tokens=max_tokens,
+                embedder_type=instance.embedder_type,
+                reserve_tokens=reserve_tokens,
+            )
+            if guarded_query != query:
+                original_tokens = count_tokens(query, instance.embedder_type)
+                truncated_tokens = count_tokens(guarded_query, instance.embedder_type)
+                logger.warning(
+                    "Truncated retriever query for embedding from %s to %s tokens (max=%s, reserve=%s)",
+                    original_tokens,
+                    truncated_tokens,
+                    max_tokens,
+                    reserve_tokens,
+                )
+            return instance.embedder(input=guarded_query)
 
         # Use single string embedder for Ollama, regular embedder for others
         self.query_embedder = single_string_embedder if self.is_ollama_embedder else self.embedder

@@ -284,6 +284,7 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                             )
                             file_path = meta.get('file_path', 'unknown')
                             repo_entry["files"].setdefault(file_path, []).append(doc)
+                            logger.info(f"Document added to repo group - Repo: {repo_entry['display_name']}, File: {file_path}")
 
                         # Format context text with repository headers
                         context_parts = []

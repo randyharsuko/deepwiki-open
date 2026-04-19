@@ -1,5 +1,4 @@
 from typing import Sequence, List
-from copy import deepcopy
 from tqdm import tqdm
 import logging
 import adalflow as adal
@@ -7,6 +6,7 @@ from adalflow.core.types import Document
 from adalflow.core.component import DataComponent
 import requests
 import os
+import tiktoken
 
 # Configure logging
 from api.logging_config import setup_logging
@@ -64,42 +64,107 @@ class OllamaDocumentProcessor(DataComponent):
     Process documents for Ollama embeddings by processing one document at a time.
     Adalflow Ollama Client does not support batch embedding, so we need to process each document individually.
     """
-    def __init__(self, embedder: adal.Embedder) -> None:
+    def __init__(self, embedder: adal.Embedder, max_input_tokens: int = 8192, chunk_overlap_tokens: int = 100) -> None:
         super().__init__()
         self.embedder = embedder
+        self.max_input_tokens = max(1, int(max_input_tokens))
+        self.chunk_overlap_tokens = max(0, int(chunk_overlap_tokens))
+        if self.chunk_overlap_tokens >= self.max_input_tokens:
+            self.chunk_overlap_tokens = self.max_input_tokens - 1
+        self.encoding = tiktoken.get_encoding("cl100k_base")
+
+    def _count_tokens(self, text: str) -> int:
+        try:
+            return len(self.encoding.encode(text or ""))
+        except Exception:
+            return len(text or "") // 4
+
+    def _split_to_safe_chunks(self, doc: Document) -> List[Document]:
+        text = getattr(doc, "text", "") or ""
+        token_ids = self.encoding.encode(text)
+        if len(token_ids) <= self.max_input_tokens:
+            meta = dict(getattr(doc, "meta_data", {}) or {})
+            meta["chunk_tokens"] = len(token_ids)
+            meta["token_count"] = len(token_ids)
+            doc.meta_data = meta
+            return [doc]
+
+        chunk_docs: List[Document] = []
+        step = max(1, self.max_input_tokens - self.chunk_overlap_tokens)
+        base_meta = dict(getattr(doc, "meta_data", {}) or {})
+        source_token_count = len(token_ids)
+        parent_file_path = base_meta.get("parent_file_path") or base_meta.get("file_path")
+
+        slices = []
+        for start in range(0, source_token_count, step):
+            end = min(start + self.max_input_tokens, source_token_count)
+            if end <= start:
+                continue
+            slices.append((start, end))
+            if end >= source_token_count:
+                break
+
+        for idx, (start, end) in enumerate(slices):
+            chunk_text = self.encoding.decode(token_ids[start:end]).strip()
+            if not chunk_text:
+                continue
+            chunk_meta = dict(base_meta)
+            chunk_meta.setdefault("parent_file_path", parent_file_path)
+            chunk_meta["source_token_count"] = source_token_count
+            chunk_meta["chunk_index"] = idx
+            chunk_meta["chunk_count"] = len(slices)
+            chunk_meta["chunk_tokens"] = end - start
+            chunk_meta["token_count"] = end - start
+            chunk_docs.append(Document(text=chunk_text, meta_data=chunk_meta))
+
+        return chunk_docs
 
     def __call__(self, documents: Sequence[Document]) -> Sequence[Document]:
-        output = deepcopy(documents)
-        logger.info(f"Processing {len(output)} documents individually for Ollama embeddings")
+        logger.info(f"Processing {len(documents)} documents individually for Ollama embeddings")
 
         successful_docs = []
         expected_embedding_size = None
 
-        for i, doc in enumerate(tqdm(output, desc="Processing documents for Ollama embeddings")):
-            try:
-                # Get embedding for a single document
-                result = self.embedder(input=doc.text)
-                if result.data and len(result.data) > 0:
-                    embedding = result.data[0].embedding
+        for i, doc in enumerate(tqdm(documents, desc="Processing documents for Ollama embeddings")):
+            safe_docs = self._split_to_safe_chunks(doc)
+            for safe_doc in safe_docs:
+                file_path = getattr(safe_doc, 'meta_data', {}).get('file_path', f'document_{i}')
+                chunk_tokens = self._count_tokens(getattr(safe_doc, "text", ""))
 
-                    # Validate embedding size consistency
-                    if expected_embedding_size is None:
-                        expected_embedding_size = len(embedding)
-                        logger.info(f"Expected embedding size set to: {expected_embedding_size}")
-                    elif len(embedding) != expected_embedding_size:
-                        file_path = getattr(doc, 'meta_data', {}).get('file_path', f'document_{i}')
-                        logger.warning(f"Document '{file_path}' has inconsistent embedding size {len(embedding)} != {expected_embedding_size}, skipping")
-                        continue
+                if chunk_tokens > self.max_input_tokens:
+                    logger.warning(
+                        "Skipping document '%s' chunk because token count %s exceeds max_input_tokens=%s",
+                        file_path,
+                        chunk_tokens,
+                        self.max_input_tokens,
+                    )
+                    continue
 
-                    # Assign the embedding to the document
-                    output[i].vector = embedding
-                    successful_docs.append(output[i])
-                else:
-                    file_path = getattr(doc, 'meta_data', {}).get('file_path', f'document_{i}')
-                    logger.warning(f"Failed to get embedding for document '{file_path}', skipping")
-            except Exception as e:
-                file_path = getattr(doc, 'meta_data', {}).get('file_path', f'document_{i}')
-                logger.error(f"Error processing document '{file_path}': {e}, skipping")
+                try:
+                    result = self.embedder(input=safe_doc.text)
+                    if result.data and len(result.data) > 0:
+                        embedding = result.data[0].embedding
 
-        logger.info(f"Successfully processed {len(successful_docs)}/{len(output)} documents with consistent embeddings")
+                        # Validate embedding size consistency
+                        if expected_embedding_size is None:
+                            expected_embedding_size = len(embedding)
+                            logger.info(f"Expected embedding size set to: {expected_embedding_size}")
+                        elif len(embedding) != expected_embedding_size:
+                            logger.warning(
+                                "Document '%s' has inconsistent embedding size %s != %s, skipping",
+                                file_path,
+                                len(embedding),
+                                expected_embedding_size,
+                            )
+                            continue
+
+                        # Assign the embedding to the document
+                        safe_doc.vector = embedding
+                        successful_docs.append(safe_doc)
+                    else:
+                        logger.warning(f"Failed to get embedding for document '{file_path}', skipping")
+                except Exception as e:
+                    logger.error(f"Error processing document '{file_path}': {e}, skipping")
+
+        logger.info(f"Successfully processed {len(successful_docs)} chunks/documents with consistent embeddings")
         return successful_docs

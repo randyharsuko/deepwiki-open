@@ -1,6 +1,7 @@
 import adalflow as adal
 from adalflow.core.types import Document, List
 from adalflow.components.data_process import TextSplitter, ToEmbeddings
+from adalflow.core.component import DataComponent
 import os
 import subprocess
 import json
@@ -8,6 +9,9 @@ import tiktoken
 import logging
 import base64
 import glob
+import hashlib
+from copy import deepcopy
+from typing import Sequence, Dict, Any
 from adalflow.utils import get_adalflow_default_root_path
 from adalflow.core.db import LocalDB
 from api.config import configs, DEFAULT_EXCLUDED_DIRS, DEFAULT_EXCLUDED_FILES
@@ -21,8 +25,43 @@ from api.tools.embedder import get_embedder
 # Configure logging
 logger = logging.getLogger(__name__)
 
-# Maximum token limit for OpenAI embedding models
-MAX_EMBEDDING_TOKENS = 8192
+# Embedding token handling:
+# - MAX_EMBEDDER_LENGTH is a hard limit for each embedding input chunk.
+# - MAX_SOURCE_DOC_MULTIPLIER guards against extremely large source files.
+DEFAULT_MAX_EMBEDDER_LENGTH = 8192
+MAX_SOURCE_DOC_MULTIPLIER = 200
+INDEX_SCHEMA_VERSION = "token-safe-chunk-v1"
+
+def _get_token_encoding(embedder_type: str = None):
+    """Return tokenizer encoding for embedder type."""
+    if embedder_type == 'ollama':
+        return tiktoken.get_encoding("cl100k_base")
+    if embedder_type == 'google':
+        return tiktoken.get_encoding("cl100k_base")
+    if embedder_type == 'bedrock':
+        return tiktoken.get_encoding("cl100k_base")
+    return tiktoken.encoding_for_model("text-embedding-3-small")
+
+
+def get_max_embedder_length(embedder_type: str = None) -> int:
+    """
+    Get max input token length for embedding from environment variable.
+
+    Priority:
+    1) MAX_EMBEDDER_LENGTH from environment
+    2) Safe default
+    """
+    raw_value = os.getenv("MAX_EMBEDDER_LENGTH")
+    if raw_value:
+        try:
+            parsed = int(raw_value)
+            if parsed > 0:
+                return parsed
+            logger.warning("MAX_EMBEDDER_LENGTH must be > 0. Falling back to default=%s", DEFAULT_MAX_EMBEDDER_LENGTH)
+        except ValueError:
+            logger.warning("MAX_EMBEDDER_LENGTH='%s' is not an integer. Falling back to default=%s", raw_value, DEFAULT_MAX_EMBEDDER_LENGTH)
+    return DEFAULT_MAX_EMBEDDER_LENGTH
+
 
 def count_tokens(text: str, embedder_type: str = None, is_ollama_embedder: bool = None) -> int:
     """
@@ -48,19 +87,7 @@ def count_tokens(text: str, embedder_type: str = None, is_ollama_embedder: bool 
             from api.config import get_embedder_type
             embedder_type = get_embedder_type()
 
-        # Choose encoding based on embedder type
-        if embedder_type == 'ollama':
-            # Ollama typically uses cl100k_base encoding
-            encoding = tiktoken.get_encoding("cl100k_base")
-        elif embedder_type == 'google':
-            # Google uses similar tokenization to GPT models for rough estimation
-            encoding = tiktoken.get_encoding("cl100k_base")
-        elif embedder_type == 'bedrock':
-            # Bedrock embedding models vary; use a common GPT-like encoding for rough estimation
-            encoding = tiktoken.get_encoding("cl100k_base")
-        else:  # OpenAI or default
-            # Use OpenAI embedding model encoding
-            encoding = tiktoken.encoding_for_model("text-embedding-3-small")
+        encoding = _get_token_encoding(embedder_type)
 
         return len(encoding.encode(text))
     except Exception as e:
@@ -68,6 +95,116 @@ def count_tokens(text: str, embedder_type: str = None, is_ollama_embedder: bool 
         logger.warning(f"Error counting tokens with tiktoken: {e}")
         # Rough approximation: 4 characters per token
         return len(text) // 4
+
+
+def truncate_text_to_max_tokens(
+    text: str,
+    max_tokens: int,
+    embedder_type: str = None,
+    reserve_tokens: int = 0,
+) -> str:
+    """
+    Truncate text so encoded length does not exceed max_tokens - reserve_tokens.
+
+    Args:
+        text: Input text.
+        max_tokens: Absolute token cap.
+        embedder_type: Embedder type for tokenizer selection.
+        reserve_tokens: Extra safety buffer to subtract from cap.
+
+    Returns:
+        str: Possibly truncated text.
+    """
+    if not text:
+        return text
+
+    cap = max(1, int(max_tokens) - max(0, int(reserve_tokens)))
+    try:
+        encoding = _get_token_encoding(embedder_type)
+        token_ids = encoding.encode(text)
+        if len(token_ids) <= cap:
+            return text
+        return encoding.decode(token_ids[:cap])
+    except Exception as e:
+        logger.warning("Failed token-based truncation: %s", e)
+        # Fallback rough truncation (~4 chars/token)
+        max_chars = cap * 4
+        if len(text) <= max_chars:
+            return text
+        return text[:max_chars]
+
+
+class TokenSafeChunker(DataComponent):
+    """
+    Ensure every document chunk is <= max_input_tokens prior to embedding.
+    This sits after TextSplitter and before embedder transforms.
+    """
+
+    def __init__(self, max_input_tokens: int, overlap_tokens: int = 0, embedder_type: str = None) -> None:
+        super().__init__()
+        self.max_input_tokens = max(1, int(max_input_tokens))
+        self.overlap_tokens = max(0, int(overlap_tokens))
+        if self.overlap_tokens >= self.max_input_tokens:
+            self.overlap_tokens = self.max_input_tokens - 1
+        self.embedder_type = embedder_type
+        self.encoding = _get_token_encoding(embedder_type)
+
+    def _token_split(self, text: str) -> Sequence[str]:
+        if not text:
+            return [""]
+
+        tokens = self.encoding.encode(text)
+        if len(tokens) <= self.max_input_tokens:
+            return [text]
+
+        chunk_texts = []
+        step = max(1, self.max_input_tokens - self.overlap_tokens)
+        for start in range(0, len(tokens), step):
+            end = min(start + self.max_input_tokens, len(tokens))
+            token_slice = tokens[start:end]
+            if not token_slice:
+                continue
+            chunk_text = self.encoding.decode(token_slice).strip()
+            if chunk_text:
+                chunk_texts.append(chunk_text)
+            if end >= len(tokens):
+                break
+
+        return chunk_texts
+
+    def __call__(self, documents: Sequence[Document]) -> Sequence[Document]:
+        output_docs = []
+        expanded_count = 0
+
+        for doc in documents:
+            text = getattr(doc, "text", "") or ""
+            base_meta = deepcopy(getattr(doc, "meta_data", {}) or {})
+            source_token_count = count_tokens(text, self.embedder_type)
+            chunk_texts = self._token_split(text)
+
+            parent_file_path = base_meta.get("parent_file_path") or base_meta.get("file_path")
+            chunk_count = max(1, len(chunk_texts))
+            if chunk_count > 1:
+                expanded_count += 1
+
+            for idx, chunk_text in enumerate(chunk_texts):
+                chunk_meta = deepcopy(base_meta)
+                chunk_tokens = count_tokens(chunk_text, self.embedder_type)
+                chunk_meta.setdefault("parent_file_path", parent_file_path)
+                chunk_meta["source_token_count"] = source_token_count
+                chunk_meta["chunk_index"] = idx
+                chunk_meta["chunk_count"] = chunk_count
+                chunk_meta["chunk_tokens"] = chunk_tokens
+                chunk_meta["token_count"] = chunk_tokens
+                output_docs.append(Document(text=chunk_text, meta_data=chunk_meta))
+
+        if expanded_count > 0:
+            logger.info(
+                "TokenSafeChunker expanded %s documents due to token limits (%s total chunks)",
+                expanded_count,
+                len(output_docs),
+            )
+        return output_docs
 
 def download_repo(repo_url: str, local_path: str, repo_type: str = None, access_token: str = None) -> str:
     """
@@ -177,6 +314,9 @@ def read_all_documents(path: str, embedder_type: str = None, is_ollama_embedder:
     # Handle backward compatibility
     if embedder_type is None and is_ollama_embedder is not None:
         embedder_type = 'ollama' if is_ollama_embedder else None
+    max_embedder_length = get_max_embedder_length(embedder_type)
+    source_file_token_limit = max_embedder_length * MAX_SOURCE_DOC_MULTIPLIER
+
     documents = []
     # File extensions to look for, prioritizing code files
     code_extensions = [".py", ".js", ".ts", ".java", ".cpp", ".c", ".h", ".hpp", ".go", ".rs",
@@ -323,7 +463,7 @@ def read_all_documents(path: str, embedder_type: str = None, is_ollama_embedder:
 
                     # Check token count
                     token_count = count_tokens(content, embedder_type)
-                    if token_count > MAX_EMBEDDING_TOKENS * 10:
+                    if token_count > source_file_token_limit:
                         logger.warning(f"Skipping large file {relative_path}: Token count ({token_count}) exceeds limit")
                         continue
 
@@ -357,7 +497,7 @@ def read_all_documents(path: str, embedder_type: str = None, is_ollama_embedder:
 
                     # Check token count
                     token_count = count_tokens(content, embedder_type)
-                    if token_count > MAX_EMBEDDING_TOKENS:
+                    if token_count > source_file_token_limit:
                         logger.warning(f"Skipping large file {relative_path}: Token count ({token_count}) exceeds limit")
                         continue
 
@@ -403,6 +543,19 @@ def prepare_data_pipeline(embedder_type: str = None, is_ollama_embedder: bool = 
         embedder_type = get_embedder_type()
 
     splitter = TextSplitter(**configs["text_splitter"])
+    max_embedder_length = get_max_embedder_length(embedder_type)
+    raw_overlap = configs.get("text_splitter", {}).get("chunk_overlap", 100)
+    try:
+        overlap_tokens = int(raw_overlap)
+    except (TypeError, ValueError):
+        logger.warning("Invalid text_splitter.chunk_overlap value '%s'. Falling back to 100 tokens.", raw_overlap)
+        overlap_tokens = 100
+    overlap_tokens = max(0, min(overlap_tokens, max_embedder_length - 1))
+    token_safe_chunker = TokenSafeChunker(
+        max_input_tokens=max_embedder_length,
+        overlap_tokens=overlap_tokens,
+        embedder_type=embedder_type,
+    )
     embedder_config = get_embedder_config()
 
     embedder = get_embedder(embedder_type=embedder_type)
@@ -410,7 +563,11 @@ def prepare_data_pipeline(embedder_type: str = None, is_ollama_embedder: bool = 
     # Choose appropriate processor based on embedder type
     if embedder_type == 'ollama':
         # Use Ollama document processor for single-document processing
-        embedder_transformer = OllamaDocumentProcessor(embedder=embedder)
+        embedder_transformer = OllamaDocumentProcessor(
+            embedder=embedder,
+            max_input_tokens=max_embedder_length,
+            chunk_overlap_tokens=overlap_tokens,
+        )
     else:
         # Use batch processing for OpenAI and Google embedders
         batch_size = embedder_config.get("batch_size", 500)
@@ -419,8 +576,8 @@ def prepare_data_pipeline(embedder_type: str = None, is_ollama_embedder: bool = 
         )
 
     data_transformer = adal.Sequential(
-        splitter, embedder_transformer
-    )  # sequential will chain together splitter and embedder
+        splitter, token_safe_chunker, embedder_transformer
+    )  # sequential will chain together splitter, token-safe truncation, and embedder
     return data_transformer
 
 def transform_documents_and_save_to_db(
@@ -836,6 +993,62 @@ class DatabaseManager:
             logger.error(f"Failed to create repository structure: {e}")
             raise
 
+    def _get_db_metadata_file(self) -> str:
+        if not self.repo_paths:
+            return ""
+        return f"{self.repo_paths['save_db_file']}.meta.json"
+
+    def _build_index_signature(
+        self,
+        embedder_type: str,
+        excluded_dirs: List[str],
+        excluded_files: List[str],
+        included_dirs: List[str],
+        included_files: List[str],
+    ) -> str:
+        from api.config import get_embedder_config
+
+        embedder_config = get_embedder_config() or {}
+        payload: Dict[str, Any] = {
+            "index_schema_version": INDEX_SCHEMA_VERSION,
+            "embedder_type": embedder_type,
+            "max_embedder_length": get_max_embedder_length(embedder_type),
+            "text_splitter": configs.get("text_splitter", {}),
+            "embedder_model_kwargs": embedder_config.get("model_kwargs", {}),
+            "excluded_dirs": sorted(excluded_dirs or []),
+            "excluded_files": sorted(excluded_files or []),
+            "included_dirs": sorted(included_dirs or []),
+            "included_files": sorted(included_files or []),
+        }
+        serialized = json.dumps(payload, sort_keys=True, ensure_ascii=True)
+        return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+    def _load_index_metadata(self) -> Dict[str, Any]:
+        metadata_file = self._get_db_metadata_file()
+        if not metadata_file or not os.path.exists(metadata_file):
+            return {}
+        try:
+            with open(metadata_file, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            logger.warning("Failed to load db metadata file %s: %s", metadata_file, e)
+            return {}
+
+    def _save_index_metadata(self, index_signature: str, transformed_count: int) -> None:
+        metadata_file = self._get_db_metadata_file()
+        if not metadata_file:
+            return
+        payload = {
+            "index_schema_version": INDEX_SCHEMA_VERSION,
+            "index_signature": index_signature,
+            "transformed_count": transformed_count,
+        }
+        try:
+            with open(metadata_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=True, sort_keys=True)
+        except Exception as e:
+            logger.warning("Failed to write db metadata file %s: %s", metadata_file, e)
+
     def prepare_db_index(self, embedder_type: str = None, is_ollama_embedder: bool = None, 
                         excluded_dirs: List[str] = None, excluded_files: List[str] = None,
                         included_dirs: List[str] = None, included_files: List[str] = None) -> List[Document]:
@@ -873,34 +1086,52 @@ class DatabaseManager:
         # Handle backward compatibility
         if embedder_type is None and is_ollama_embedder is not None:
             embedder_type = 'ollama' if is_ollama_embedder else None
+        if embedder_type is None:
+            from api.config import get_embedder_type
+            embedder_type = get_embedder_type()
+        index_signature = self._build_index_signature(
+            embedder_type=embedder_type,
+            excluded_dirs=excluded_dirs,
+            excluded_files=excluded_files,
+            included_dirs=included_dirs,
+            included_files=included_files,
+        )
+
         # check the database
         if self.repo_paths and os.path.exists(self.repo_paths["save_db_file"]):
-            logger.info("Loading existing database...")
-            try:
-                self.db = LocalDB.load_state(self.repo_paths["save_db_file"])
-                documents = self.db.get_transformed_data(key="split_and_embed")
-                if documents:
-                    lengths = [_embedding_vector_length(doc) for doc in documents]
-                    non_empty = sum(1 for n in lengths if n > 0)
-                    empty = len(lengths) - non_empty
-                    sample_sizes = sorted({n for n in lengths if n > 0})[:3]
-                    logger.info(
-                        "Loaded %s documents from existing database (embeddings: %s non-empty, %s empty; sample_dims=%s)",
-                        len(documents),
-                        non_empty,
-                        empty,
-                        sample_sizes,
-                    )
-
-                    if non_empty == 0:
-                        logger.warning(
-                            "Existing database contains no usable embeddings. Rebuilding embeddings..."
+            metadata = self._load_index_metadata()
+            cached_signature = metadata.get("index_signature") if metadata else None
+            if not cached_signature:
+                logger.info("Existing database has no metadata signature. Rebuilding with token-safe settings.")
+            elif cached_signature != index_signature:
+                logger.info("Existing database signature mismatch. Rebuilding index with current chunk/embed settings.")
+            else:
+                logger.info("Loading existing database...")
+                try:
+                    self.db = LocalDB.load_state(self.repo_paths["save_db_file"])
+                    documents = self.db.get_transformed_data(key="split_and_embed")
+                    if documents:
+                        lengths = [_embedding_vector_length(doc) for doc in documents]
+                        non_empty = sum(1 for n in lengths if n > 0)
+                        empty = len(lengths) - non_empty
+                        sample_sizes = sorted({n for n in lengths if n > 0})[:3]
+                        logger.info(
+                            "Loaded %s documents from existing database (embeddings: %s non-empty, %s empty; sample_dims=%s)",
+                            len(documents),
+                            non_empty,
+                            empty,
+                            sample_sizes,
                         )
-                    else:
-                        return self._annotate_documents_with_repo(documents)
-            except Exception as e:
-                logger.error(f"Error loading existing database: {e}")
-                # Continue to create a new database
+
+                        if non_empty == 0:
+                            logger.warning(
+                                "Existing database contains no usable embeddings. Rebuilding embeddings..."
+                            )
+                        else:
+                            return self._annotate_documents_with_repo(documents)
+                except Exception as e:
+                    logger.error(f"Error loading existing database: {e}")
+                    # Continue to create a new database
 
         # prepare the database
         logger.info("Creating new database...")
@@ -918,6 +1149,7 @@ class DatabaseManager:
         logger.info(f"Total documents: {len(documents)}")
         transformed_docs = self.db.get_transformed_data(key="split_and_embed")
         logger.info(f"Total transformed documents: {len(transformed_docs)}")
+        self._save_index_metadata(index_signature=index_signature, transformed_count=len(transformed_docs))
         return self._annotate_documents_with_repo(transformed_docs)
 
     def prepare_retriever(self, repo_url_or_path: str, repo_type: str = None, access_token: str = None):
