@@ -469,7 +469,13 @@ This file contains...
             model = OpenRouterClient()
             model_kwargs = {
                 "model": request.model,
-                "stream": True,
+                # Non-streaming on purpose: wiki generation needs the
+                # <wiki_structure> XML normalisation that only the
+                # non-streaming path in OpenRouterClient performs. This was
+                # already the effective behaviour (the client used to force
+                # stream=False for everyone); it is now explicit, since the
+                # client honours this flag.
+                "stream": False,
                 "temperature": model_config["temperature"]
             }
             # Only add top_p if it exists in the model config

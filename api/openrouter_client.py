@@ -219,8 +219,55 @@ class OpenRouterClient(ModelClient):
                 "X-Title": "DeepWiki"  # Optional
             }
 
-            # Always use non-streaming mode for OpenRouter
-            api_kwargs["stream"] = False
+            # Honour the caller's stream flag. This used to be forced False,
+            # which meant the whole reply arrived as one chunk: the answer
+            # appeared instantly instead of streaming, and the UI's thinking
+            # block always measured ~0s because its start and end landed in the
+            # same tick. websocket_wiki opts out explicitly (it relies on the
+            # XML normalisation in the non-streaming path below).
+            want_stream = bool(api_kwargs.get("stream"))
+            api_kwargs["stream"] = want_stream
+
+            if want_stream:
+                # The session must outlive this function: the generator is
+                # consumed by the caller afterwards, so `async with` here would
+                # close the connection mid-stream. Close it in the generator's
+                # finally instead.
+                session = aiohttp.ClientSession()
+                try:
+                    response = await session.post(
+                        f"{self.async_client['base_url']}/chat/completions",
+                        headers=headers,
+                        json=api_kwargs,
+                        timeout=aiohttp.ClientTimeout(total=300),
+                    )
+                except Exception as e_open:
+                    await session.close()
+                    log.error(f"OpenRouter streaming connection failed: {e_open}")
+
+                    async def stream_connect_error():
+                        yield f"\nError connecting to OpenRouter: {e_open}\n"
+
+                    return stream_connect_error()
+
+                if response.status != 200:
+                    error_text = await response.text()
+                    log.error(f"OpenRouter API error ({response.status}): {error_text}")
+                    response.release()
+                    await session.close()
+                    # Status is known before the body is read, so model
+                    # fallback still works for streaming requests.
+                    return _OpenRouterFailure(response.status, error_text)
+
+                async def stream_generator():
+                    try:
+                        async for piece in self._process_async_streaming_response(response):
+                            yield piece
+                    finally:
+                        response.release()
+                        await session.close()
+
+                return stream_generator()
 
             # Make the API call
             try:
@@ -561,6 +608,8 @@ class OpenRouterClient(ModelClient):
     async def _process_async_streaming_response(self, response):
         """Process an asynchronous streaming response from OpenRouter."""
         buffer = ""
+        think_open = False
+        think_closed = False
         try:
             log.info("Starting to process async streaming response from OpenRouter")
             async for chunk in response.content:
@@ -603,9 +652,29 @@ class OpenRouterClient(ModelClient):
                                 # Extract content from delta
                                 if "choices" in data_obj and len(data_obj["choices"]) > 0:
                                     choice = data_obj["choices"][0]
+                                    delta = choice.get("delta") or {}
 
-                                    if "delta" in choice and "content" in choice["delta"] and choice["delta"]["content"]:
-                                        content = choice["delta"]["content"]
+                                    # Reasoning models stream chain-of-thought in
+                                    # `delta.reasoning`, separately from the answer.
+                                    # Wrap it in the <think> tags the UI parses:
+                                    # open on the first reasoning token, close as
+                                    # soon as real content starts.
+                                    reasoning_delta = delta.get("reasoning")
+                                    # Ignore reasoning that arrives after the
+                                    # answer has started: reopening the block
+                                    # would duplicate tags, and emitting it bare
+                                    # would leak chain-of-thought into the answer.
+                                    if reasoning_delta and not think_closed:
+                                        if not think_open:
+                                            think_open = True
+                                            yield "<think>"
+                                        yield reasoning_delta
+
+                                    if delta.get("content"):
+                                        content = delta["content"]
+                                        if think_open and not think_closed:
+                                            think_closed = True
+                                            yield "</think>"
                                         log.debug(f"Yielding delta content: {content}")
                                         yield content
                                     elif "text" in choice:
@@ -625,3 +694,9 @@ class OpenRouterClient(ModelClient):
         except Exception as e_stream:
             log.error(f"Error in async streaming response: {str(e_stream)}")
             yield f"Error in streaming response: {str(e_stream)}"
+        finally:
+            # A reasoning-only reply (or a stream cut short) would otherwise
+            # leave <think> unterminated, swallowing the answer into the
+            # thinking panel.
+            if think_open and not think_closed:
+                yield "</think>"
