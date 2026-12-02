@@ -256,6 +256,25 @@ class OpenRouterClient(ModelClient):
                                         content = choice["message"]["content"]
                                         log.info("Successfully retrieved response")
 
+                                        # Reasoning models on OpenRouter return their
+                                        # chain-of-thought in a separate `reasoning`
+                                        # field rather than inline <think> tags, so it
+                                        # was being dropped here and the UI never had a
+                                        # thinking block to render. Re-wrap it in the
+                                        # <think> delimiters the client parses.
+                                        #
+                                        # Skipped for wiki-structure XML: that payload is
+                                        # parsed as XML downstream and a prepended think
+                                        # block would corrupt it.
+                                        reasoning = choice["message"].get("reasoning")
+                                        if (
+                                            reasoning
+                                            and str(reasoning).strip()
+                                            and "<wiki_structure>" not in content
+                                        ):
+                                            log.info("Emitting %d chars of reasoning as a <think> block", len(reasoning))
+                                            yield f"<think>{str(reasoning).strip()}</think>"
+
                                         # Check if the content is XML and ensure it's properly formatted
                                         if content.strip().startswith("<") and ">" in content:
                                             # It's likely XML, let's make sure it's properly formatted

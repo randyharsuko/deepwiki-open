@@ -392,8 +392,15 @@ async def chat_completions_stream(request: ChatCompletionRequest):
             if not isinstance(turn_id, int) and hasattr(turn, 'user_query') and hasattr(turn, 'assistant_response'):
                 conversation_history += f"<turn>\n<user>{turn.user_query.query_str}</user>\n<assistant>{turn.assistant_response.response_str}</assistant>\n</turn>\n"
 
-        # Create the prompt with context
-        prompt = f"/no_think {system_prompt}\n\n"
+        # Create the prompt with context.
+        #
+        # `/no_think` is a Qwen-family directive that suppresses the model's
+        # reasoning block. It was previously prepended for every provider,
+        # which told reasoning models not to think at all — so there was never
+        # any thinking to render. Opt in via DEEPWIKI_SUPPRESS_THINKING=true
+        # (the ollama branch below still appends it for Qwen defaults).
+        _suppress_thinking = os.environ.get("DEEPWIKI_SUPPRESS_THINKING", "").lower() in ("1", "true", "yes")
+        prompt = f"/no_think {system_prompt}\n\n" if _suppress_thinking else f"{system_prompt}\n\n"
 
         if conversation_history:
             prompt += f"<conversation_history>\n{conversation_history}</conversation_history>\n\n"
