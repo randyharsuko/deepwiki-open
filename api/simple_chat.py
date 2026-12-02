@@ -564,7 +564,6 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                     async for chunk in response:
                         text = getattr(chunk, 'response', None) or getattr(chunk, 'text', None) or getattr(getattr(chunk, 'message', None), 'content', None) or str(chunk)
                         if text and not text.startswith('model=') and not text.startswith('created_at='):
-                            text = text.replace('<think>', '').replace('</think>', '')
                             yield text
                 elif request.provider == "openrouter":
                     try:
@@ -688,7 +687,6 @@ async def chat_completions_stream(request: ChatCompletionRequest):
                             async for chunk in fallback_response:
                                 text = getattr(chunk, 'response', None) or getattr(chunk, 'text', None) or str(chunk)
                                 if text and not text.startswith('model=') and not text.startswith('created_at='):
-                                    text = text.replace('<think>', '').replace('</think>', '')
                                     yield text
                         elif request.provider == "openrouter":
                             try:

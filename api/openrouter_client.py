@@ -3,6 +3,7 @@
 from typing import Dict, Sequence, Optional, Any, List
 import logging
 import json
+import os
 import aiohttp
 import requests
 from requests.exceptions import RequestException, Timeout
@@ -15,6 +16,29 @@ from adalflow.core.types import (
 )
 
 log = logging.getLogger(__name__)
+
+# Statuses worth retrying on a different model. OpenRouter's `:free` tiers are
+# rate-limited upstream by the underlying provider, so 429 is routine rather
+# than exceptional; the 5xx family covers transient provider outages.
+_RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+class _OpenRouterFailure:
+    """Sentinel for a failed HTTP attempt.
+
+    Returned (not raised) on purpose: `_acall_once` has a broad
+    `except Exception` that would otherwise swallow it before the retry
+    wrapper could see it.
+    """
+
+    def __init__(self, status: int, text: str):
+        self.status = status
+        self.text = text
+
+    @property
+    def message(self) -> str:
+        return f"OpenRouter API error ({self.status}): {self.text}"
+
 
 class OpenRouterClient(ModelClient):
     __doc__ = r"""A component wrapper for the OpenRouter API client.
@@ -110,7 +134,67 @@ class OpenRouterClient(ModelClient):
             raise ValueError(f"Unsupported model type: {model_type}")
 
     async def acall(self, api_kwargs: Dict = None, model_type: ModelType = None) -> Any:
-        """Make an asynchronous call to the OpenRouter API."""
+        """Call OpenRouter, falling back to other models on rate limits.
+
+        The requested model is tried first, then each entry of the
+        OPENROUTER_FALLBACK_MODELS env var (comma-separated), in order. Only
+        retryable statuses (429 / 5xx) advance to the next candidate; anything
+        else is reported immediately.
+        """
+        api_kwargs = api_kwargs or {}
+        primary = api_kwargs.get("model")
+        fallbacks = [
+            m.strip()
+            for m in os.getenv("OPENROUTER_FALLBACK_MODELS", "").split(",")
+            if m.strip()
+        ]
+        # Preserve order, drop duplicates, keep the requested model first.
+        candidates, seen = [], set()
+        for m in [primary] + fallbacks:
+            if m and m not in seen:
+                candidates.append(m)
+                seen.add(m)
+        if not candidates:
+            candidates = [primary]
+
+        last_failure = None
+        for idx, candidate in enumerate(candidates):
+            attempt_kwargs = dict(api_kwargs, model=candidate)
+            result = await self._acall_once(attempt_kwargs, model_type)
+
+            if not isinstance(result, _OpenRouterFailure):
+                if candidate != primary:
+                    log.warning(
+                        "OpenRouter: answered with fallback model %r (requested %r)",
+                        candidate, primary,
+                    )
+                return result
+
+            last_failure = result
+            more_left = idx + 1 < len(candidates)
+            if result.status in _RETRYABLE_STATUS and more_left:
+                log.warning(
+                    "OpenRouter: %r returned %s; falling back to %r",
+                    candidate, result.status, candidates[idx + 1],
+                )
+                continue
+            break
+
+        msg = last_failure.message if last_failure else "OpenRouter request failed"
+        if last_failure and last_failure.status in _RETRYABLE_STATUS and len(candidates) > 1:
+            msg = (
+                f"All {len(candidates)} OpenRouter models were rate-limited or "
+                f"unavailable. Last error: {msg}"
+            )
+
+        async def error_response_generator():
+            yield msg
+
+        return error_response_generator()
+
+    async def _acall_once(self, api_kwargs: Dict = None, model_type: ModelType = None) -> Any:
+        """Single OpenRouter attempt. Returns an async generator on success, or
+        a _OpenRouterFailure on a non-200 response."""
         if not self.async_client:
             self.async_client = self.init_async_client()
 
@@ -155,11 +239,10 @@ class OpenRouterClient(ModelClient):
                             if response.status != 200:
                                 error_text = await response.text()
                                 log.error(f"OpenRouter API error ({response.status}): {error_text}")
-
-                                # Return a generator that yields the error message
-                                async def error_response_generator():
-                                    yield f"OpenRouter API error ({response.status}): {error_text}"
-                                return error_response_generator()
+                                # Hand the status back to acall() so it can fall
+                                # back to another model instead of surfacing the
+                                # raw error as the assistant's answer.
+                                return _OpenRouterFailure(response.status, error_text)
 
                             # Get the full response
                             data = await response.json()
